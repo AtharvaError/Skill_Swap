@@ -47,6 +47,7 @@ Set these environment variables in your hosting provider:
 |---|---|
 | `NEXT_PUBLIC_API_URL` | URL of the deployed API (e.g. `https://api.skillswap.app`) |
 | `NEXT_PUBLIC_SITE_URL` | Public URL of the web app (e.g. `https://skillswap.app`). Used for canonical links, the sitemap and share previews |
+| `NEXT_PUBLIC_GOOGLE_LOGIN` | Optional. Set to `true` once the API has its Google variables, to show "Continue with Google" on the login and signup pages |
 | `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` | Optional. Verification code from Google Search Console |
 | `NEXT_PUBLIC_BING_SITE_VERIFICATION` | Optional. Verification code from Bing Webmaster Tools |
 

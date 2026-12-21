@@ -48,8 +48,13 @@ export function AuthShell({
 export const authSubmitClass =
   'h-11 w-full rounded-xl bg-gradient-to-r from-orange-400 via-rose-500 to-fuchsia-600 text-sm font-semibold text-white hover:brightness-110';
 
+// Set to "true" once the API has its Google OAuth client, so the button never
+// leads to a dead end.
+const googleEnabled = process.env.NEXT_PUBLIC_GOOGLE_LOGIN === 'true';
+
 // Full-page redirect to the API, which sends the browser on to Google.
 export function GoogleButton({ label = 'Continue with Google' }: { label?: string }) {
+  if (!googleEnabled) return null;
   return (
     <a
       href={`${apiBaseURL}/auth/google`}
@@ -67,6 +72,7 @@ export function GoogleButton({ label = 'Continue with Google' }: { label?: strin
 }
 
 export function OrDivider() {
+  if (!googleEnabled) return null;
   return (
     <div className="my-6 flex items-center gap-4 text-xs text-slate-500">
       <span className="h-px flex-1 bg-white/10" />

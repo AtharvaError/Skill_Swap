@@ -24,7 +24,7 @@ export class ResetPasswordDto {
 
   // Same rules as SignupDto.
   @IsString()
-  @MinLength(6)
+  @MinLength(8)
   @MaxLength(128)
   password!: string;
 }

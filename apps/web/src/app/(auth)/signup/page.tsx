@@ -16,7 +16,7 @@ import { getApiErrorMessage } from '@/lib/errors';
 const formSchema = z.object({
   name: z.string().min(2, 'Enter at least 2 characters.'),
   email: z.string().email('Enter a valid email address.'),
-  password: z.string().min(6, 'Use at least 6 characters.'),
+  password: z.string().min(8, 'Use at least 8 characters.'),
 });
 
 export default function SignupPage() {
@@ -88,7 +88,7 @@ export default function SignupPage() {
               <FormItem>
                 <FormLabel htmlFor="password">Password</FormLabel>
                 <FormControl>
-                  <Input id="password" type="password" autoComplete="new-password" placeholder="At least 6 characters" className="h-11" {...field} />
+                  <Input id="password" type="password" autoComplete="new-password" placeholder="At least 8 characters" className="h-11" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
