@@ -1,0 +1,19 @@
+# SkillSwap
+
+> SkillSwap is a free peer-to-peer skill exchange. People list the skills they can teach and the skills they want to learn, get matched with someone whose skills complement theirs, and teach each other in live video sessions. No money changes hands: a two-way swap is free, and one-way lessons are paid in credits earned by teaching.
+
+## Key facts
+
+- Price: free to join; new members get 8 credits.
+- Credits: every 15 minutes of teaching earns 1 credit. Credits pay for lessons or are redeemed for rewards such as gift codes and course coupons.
+- Matching: ranked by two-way skill fit, shared availability, ratings and experience.
+- Features: real-time chat, scheduled sessions with calendar export, in-browser video calls, reviews and badges, leaderboard, report and block.
+- Safety: connections need both people's consent; anyone can be reported or blocked.
+- Example skills: Python, JavaScript, SQL, guitar, piano, singing, Figma, UI design, illustration, public speaking, interview coaching, leadership.
+
+## Pages
+
+- [Home](/): what SkillSwap is, how it works, features, credits and FAQ
+- [Skills](/skills): every skill people swap, grouped by category. Each has its own page at /skills/<name>, for example [Python](/skills/python), [Guitar](/skills/guitar) and [Interview Coaching](/skills/interview-coaching)
+- [Sign up](/signup): create a free account
+- [Log in](/login)

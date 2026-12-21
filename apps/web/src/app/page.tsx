@@ -1,4 +1,6 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
+import { FAQS, jsonLd, siteDescription, siteName, siteUrl } from '@/lib/site';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -10,8 +12,8 @@ import {
   Sparkles,
   Star,
   Users,
-  Zap,
 } from 'lucide-react';
+import { PublicFooter, PublicHeader } from '@/components/PublicChrome';
 
 // One palette for the whole page: coral for teaching, mint for learning,
 // violet/fuchsia as the brand, amber for credits.
@@ -205,42 +207,62 @@ const FEATURES = [
   },
 ];
 
+export const metadata: Metadata = {
+  alternates: { canonical: '/' },
+  openGraph: { url: '/' },
+};
+
+// Tells search and answer engines what SkillSwap is, in machine-readable form.
+const STRUCTURED_DATA = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${siteUrl}/#org`,
+      name: siteName,
+      url: siteUrl,
+      logo: `${siteUrl}/icon.svg`,
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${siteUrl}/#website`,
+      name: siteName,
+      url: siteUrl,
+      description: siteDescription,
+      publisher: { '@id': `${siteUrl}/#org` },
+    },
+    {
+      '@type': 'WebApplication',
+      name: siteName,
+      url: siteUrl,
+      applicationCategory: 'EducationalApplication',
+      operatingSystem: 'Any (web browser)',
+      description: siteDescription,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      featureList: [...FEATURES.map((f) => f.title), 'Rewards'],
+      publisher: { '@id': `${siteUrl}/#org` },
+    },
+    {
+      '@type': 'HowTo',
+      name: 'How to swap skills on SkillSwap',
+      step: STEPS.map((s, i) => ({ '@type': 'HowToStep', position: i + 1, name: s.title, text: s.body })),
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: FAQS.map((f) => ({
+        '@type': 'Question',
+        name: f.q,
+        acceptedAnswer: { '@type': 'Answer', text: f.a },
+      })),
+    },
+  ],
+};
+
 export default function LandingPage() {
   return (
     <div className="min-h-screen overflow-x-hidden bg-background text-white">
-      {/* Nav */}
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-background/70 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="SkillSwap home">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-400 via-fuchsia-500 to-violet-600 shadow-lg shadow-fuchsia-900/40">
-              <Zap className="h-4 w-4 text-white" aria-hidden="true" />
-            </span>
-            <span className="text-lg font-bold tracking-tight">SkillSwap</span>
-          </Link>
-          <nav className="hidden items-center gap-6 text-sm text-slate-300 md:flex" aria-label="Sections">
-            <a href="#how" className="transition hover:text-white">
-              How it works
-            </a>
-            <a href="#features" className="transition hover:text-white">
-              Features
-            </a>
-            <a href="#credits" className="transition hover:text-white">
-              Credits
-            </a>
-          </nav>
-          <div className="flex items-center gap-2">
-            <Link href="/login" className="rounded-full px-4 py-2 text-sm font-medium text-slate-300 transition hover:text-white">
-              Log in
-            </Link>
-            <Link
-              href="/signup"
-              className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-900 transition hover:bg-orange-100"
-            >
-              Get started
-            </Link>
-          </div>
-        </div>
-      </header>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(STRUCTURED_DATA)} />
+      <PublicHeader />
 
       <main>
         {/* Hero */}
@@ -403,6 +425,30 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* FAQ: plain question-and-answer text that search and AI answer engines can quote */}
+        <section id="faq" aria-labelledby="faq-heading" className="mx-auto max-w-3xl scroll-mt-20 px-4 pb-24 sm:px-6">
+          <p className="text-center text-sm font-semibold uppercase tracking-[0.25em] text-emerald-300">FAQ</p>
+          <h2 id="faq-heading" className="mt-3 text-center text-3xl font-bold sm:text-4xl">
+            Questions, answered
+          </h2>
+          <div className="mt-12 space-y-3">
+            {FAQS.map((faq) => (
+              <details
+                key={faq.q}
+                className="group rounded-2xl border border-white/[0.08] bg-white/[0.03] px-6 py-4 open:bg-white/[0.05]"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
+                  <h3>{faq.q}</h3>
+                  <span className="text-xl text-slate-400 transition group-open:rotate-45" aria-hidden="true">
+                    +
+                  </span>
+                </summary>
+                <p className="mt-3 leading-relaxed text-slate-300">{faq.a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
         {/* Final call to action */}
         <section aria-labelledby="cta-heading" className="px-4 pb-24 sm:px-6">
           <div className="relative mx-auto max-w-4xl overflow-hidden rounded-[2rem] bg-[linear-gradient(120deg,#f97316,#e11d48,#c026d3,#7c3aed,#0891b2)] bg-[length:200%_200%] p-10 text-center shadow-2xl shadow-fuchsia-950/50 motion-safe:animate-gradient sm:p-14">
@@ -427,11 +473,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-white/[0.06] px-4 py-8 text-center text-sm text-slate-500">
-        <p>
-          &copy; {new Date().getFullYear()} SkillSwap · Built for learners, by learners.
-        </p>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }

@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { siteDescription, siteName, siteUrl } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -12,10 +13,34 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const defaultTitle = "SkillSwap: Free peer-to-peer skill exchange";
+
 export const metadata: Metadata = {
-  title: "SkillSwap — Learn by teaching. Grow together.",
-  description:
-    "SkillSwap connects you with peers who have the skills you want — and want the skills you have. Schedule sessions, chat in real time, and level up through mutual exchange.",
+  metadataBase: new URL(siteUrl),
+  title: { default: defaultTitle, template: "%s | SkillSwap" },
+  description: siteDescription,
+  applicationName: siteName,
+  openGraph: {
+    type: "website",
+    siteName,
+    title: defaultTitle,
+    description: siteDescription,
+    locale: "en_US",
+  },
+  twitter: { card: "summary_large_image", title: defaultTitle, description: siteDescription },
+  robots: { index: true, follow: true },
+  // Paste the codes from Google Search Console and Bing Webmaster Tools.
+  verification: {
+    google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,
+    other: process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION
+      ? { "msvalidate.01": process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION }
+      : undefined,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0b0a12",
+  colorScheme: "dark",
 };
 
 import { Providers } from "@/components/providers";
