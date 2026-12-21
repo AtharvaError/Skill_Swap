@@ -5,9 +5,8 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/errors';
-import { PageTransition } from '@/components/PageTransition';
+import { AuthShell, authSubmitClass } from '@/components/AuthShell';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -30,26 +29,17 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <PageTransition>
-      <main className="flex min-h-screen items-center justify-center bg-background p-4">
-        <section className="w-full max-w-md">
-          <Card className="glass-card">
-            <CardHeader>
-              <CardTitle className="text-center text-2xl font-bold">
-                <h1>Reset your password</h1>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+    <AuthShell
+      title="Reset your password"
+      subtitle={sent ? undefined : "Enter the email you signed up with and we'll send you a link to choose a new password."}
+    >
               {sent ? (
-                <p className="text-center text-sm text-slate-300" role="status">
+                <p className="text-sm leading-relaxed text-slate-300" role="status">
                   If an account exists for <span className="font-medium text-white">{email}</span>, we&apos;ve
                   emailed a link to reset the password. It expires in an hour.
                 </p>
               ) : (
                 <form onSubmit={submit} className="space-y-4">
-                  <p className="text-sm text-slate-400">
-                    Enter the email you signed up with and we&apos;ll send you a reset link.
-                  </p>
                   <div className="space-y-2">
                     <Label htmlFor="email">Email</Label>
                     <Input
@@ -59,23 +49,20 @@ export default function ForgotPasswordPage() {
                       autoComplete="email"
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
-                      placeholder="john@example.com"
+                      placeholder="you@example.com"
+                      className="h-11"
                     />
                   </div>
-                  <Button type="submit" className="w-full" disabled={pending}>
+                  <Button type="submit" className={authSubmitClass} disabled={pending}>
                     {pending ? 'Sending…' : 'Send reset link'}
                   </Button>
                 </form>
               )}
-              <p className="mt-4 text-center text-sm text-muted-foreground">
-                <Link href="/login" className="text-primary hover:underline">
+              <p className="mt-6 text-sm">
+                <Link href="/login" className="font-medium text-orange-300 hover:underline">
                   Back to log in
                 </Link>
               </p>
-            </CardContent>
-          </Card>
-        </section>
-      </main>
-    </PageTransition>
+    </AuthShell>
   );
 }

@@ -6,9 +6,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
 import { getApiErrorMessage } from '@/lib/errors';
-import { PageTransition } from '@/components/PageTransition';
+import { AuthShell, authSubmitClass } from '@/components/AuthShell';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -93,7 +92,7 @@ function ResetPasswordForm() {
           ) : null}
         </p>
       ) : null}
-      <Button type="submit" className="w-full" disabled={pending}>
+      <Button type="submit" className={authSubmitClass} disabled={pending}>
         {pending ? 'Saving…' : 'Set new password'}
       </Button>
     </form>
@@ -102,27 +101,11 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <PageTransition>
-      <main className="flex min-h-screen items-center justify-center bg-background p-4">
-        <section className="w-full max-w-md">
-          <Card className="glass-card">
-            <CardHeader>
-              <CardTitle className="text-center text-2xl font-bold">
-                <h1>Choose a new password</h1>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {/* useSearchParams needs a Suspense boundary to prerender. */}
-              <Suspense fallback={<div className="skeleton h-40 rounded-2xl" />}>
-                <ResetPasswordForm />
-              </Suspense>
-              <p className="mt-4 text-center text-sm text-muted-foreground">
-                Changing your password signs you out on every device.
-              </p>
-            </CardContent>
-          </Card>
-        </section>
-      </main>
-    </PageTransition>
+    <AuthShell title="Choose a new password" subtitle="Changing your password signs you out on every device.">
+      {/* useSearchParams needs a Suspense boundary to prerender. */}
+      <Suspense fallback={<div className="skeleton h-40 rounded-2xl" />}>
+        <ResetPasswordForm />
+      </Suspense>
+    </AuthShell>
   );
 }

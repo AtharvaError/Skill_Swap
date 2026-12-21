@@ -9,6 +9,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
+import { google } from 'googleapis';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreditsService } from '../credits/credits.service';
 import { SIGNUP_BONUS } from '../credits/credits.rules';
@@ -73,6 +74,93 @@ export class AuthService {
       throw new ForbiddenException('This account has been suspended');
     }
 
+    return this.issueTokens(user.id, user.email);
+  }
+
+  /** Sign in with Google needs the OAuth client and its own redirect URI. */
+  googleConfigured(): boolean {
+    return Boolean(
+      process.env.GOOGLE_CLIENT_ID &&
+      process.env.GOOGLE_CLIENT_SECRET &&
+      process.env.GOOGLE_LOGIN_REDIRECT_URI,
+    );
+  }
+
+  private googleClient() {
+    return new google.auth.OAuth2(
+      process.env.GOOGLE_CLIENT_ID,
+      process.env.GOOGLE_CLIENT_SECRET,
+      process.env.GOOGLE_LOGIN_REDIRECT_URI,
+    );
+  }
+
+  googleAuthUrl(state: string) {
+    return this.googleClient().generateAuthUrl({
+      scope: ['openid', 'email', 'profile'],
+      state,
+      prompt: 'select_account',
+    });
+  }
+
+  /**
+   * Exchanges Google's code for a verified identity and signs the user in,
+   * creating an account on first use.
+   *
+   * An existing password account is not linked automatically: anyone can sign
+   * up with an email they don't own, and linking would hand that account (and
+   * its password) to whoever registered it first. Those users sign in with
+   * their password, or reset it by email.
+   */
+  async googleSignIn(code: string) {
+    const client = this.googleClient();
+    const { tokens } = await client.getToken(code);
+    if (!tokens.id_token) {
+      throw new UnauthorizedException('Google did not return an identity');
+    }
+    const ticket = await client.verifyIdToken({
+      idToken: tokens.id_token,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    const profile = ticket.getPayload();
+    if (!profile?.sub || !profile.email || !profile.email_verified) {
+      throw new UnauthorizedException('Google account email is not verified');
+    }
+
+    let user = await this.prisma.user.findUnique({
+      where: { googleId: profile.sub },
+    });
+
+    if (!user) {
+      const email = profile.email.toLowerCase();
+      const existing = await this.prisma.user.findUnique({ where: { email } });
+      if (existing) {
+        throw new ConflictException(
+          'An account with this email already exists',
+        );
+      }
+
+      user = await this.prisma.user.create({
+        data: {
+          email,
+          name: (profile.name?.trim() || email.split('@')[0]).slice(0, 100),
+          googleId: profile.sub,
+          avatarUrl: profile.picture ?? null,
+          // Unusable random password; "Forgot password" can set a real one.
+          passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 10),
+        },
+      });
+      await this.creditsService.grantOnce({
+        userId: user.id,
+        amount: SIGNUP_BONUS,
+        type: 'SIGNUP_BONUS',
+        description: 'Welcome bonus',
+        key: 'signup',
+      });
+    }
+
+    if (user.suspendedAt) {
+      throw new ForbiddenException('This account has been suspended');
+    }
     return this.issueTokens(user.id, user.email);
   }
 

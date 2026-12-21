@@ -67,6 +67,7 @@ Set these environment variables in your hosting provider:
 | `GOOGLE_CLIENT_ID` | Google OAuth 2.0 Client ID | Optional (calendar) |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth 2.0 Client Secret | Optional (calendar) |
 | `GOOGLE_OAUTH_REDIRECT_URI` | Must be `<API URL>/calendar/oauth2callback`, and registered in the Google Cloud console | Optional (calendar) |
+| `GOOGLE_LOGIN_REDIRECT_URI` | Must be `<API URL>/auth/google/callback`, and registered in the same Google OAuth client. Enables "Continue with Google" | Optional (Google sign-in) |
 | `DAILY_API_KEY` | Daily.co API key for in-app video calls | Optional (video) |
 
 Generate strong secrets:

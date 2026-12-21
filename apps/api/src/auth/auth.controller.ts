@@ -1,13 +1,18 @@
 import {
   Body,
+  ConflictException,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
+  Logger,
   Post,
+  Query,
   Req,
   Res,
   UnauthorizedException,
 } from '@nestjs/common';
+import { randomBytes, timingSafeEqual } from 'crypto';
 import type { Request, Response } from 'express';
 import { JwtService } from '@nestjs/jwt';
 import { Throttle } from '@nestjs/throttler';
@@ -24,8 +29,28 @@ import {
 } from './cookie.config';
 import type { JwtPayload } from './current-user.decorator';
 
+// Ties Google's redirect back to the browser that started the sign-in.
+const GOOGLE_STATE_COOKIE = 'google_oauth_state';
+const googleStateCookieOptions = () => ({
+  httpOnly: true,
+  // Lax is enough: Google's redirect back is a top-level GET navigation.
+  sameSite: 'lax' as const,
+  secure: process.env.NODE_ENV === 'production',
+  path: '/auth/google',
+});
+
+function frontendUrl(path: string) {
+  const base = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(
+    /\/$/,
+    '',
+  );
+  return `${base}${path}`;
+}
+
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(
     private authService: AuthService,
     private jwtService: JwtService,
@@ -57,6 +82,59 @@ export class AuthController {
     const tokens = await this.authService.login(dto);
     this.setCookies(res, tokens.access_token, tokens.refresh_token);
     return { message: 'Login successful' };
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Get('google')
+  googleStart(@Res() res: Response) {
+    if (!this.authService.googleConfigured()) {
+      return res.redirect(frontendUrl('/login?error=google_unavailable'));
+    }
+    const state = randomBytes(32).toString('hex');
+    res.cookie(GOOGLE_STATE_COOKIE, state, {
+      ...googleStateCookieOptions(),
+      maxAge: 10 * 60 * 1000,
+    });
+    return res.redirect(this.authService.googleAuthUrl(state));
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Get('google/callback')
+  async googleCallback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const expected = (req.cookies as Record<string, string> | undefined)?.[
+      GOOGLE_STATE_COOKIE
+    ];
+    res.clearCookie(GOOGLE_STATE_COOKIE, googleStateCookieOptions());
+
+    // A browser redirect from Google: every outcome goes back to the web app.
+    try {
+      if (
+        !code ||
+        !state ||
+        !expected ||
+        state.length !== expected.length ||
+        !timingSafeEqual(Buffer.from(state), Buffer.from(expected))
+      ) {
+        throw new UnauthorizedException('Invalid OAuth state');
+      }
+      const tokens = await this.authService.googleSignIn(code);
+      this.setCookies(res, tokens.access_token, tokens.refresh_token);
+      return res.redirect(frontendUrl('/dashboard'));
+    } catch (error) {
+      const reason =
+        error instanceof ConflictException
+          ? 'google_account_exists'
+          : error instanceof ForbiddenException
+            ? 'suspended'
+            : 'google_failed';
+      this.logger.warn(`Google sign-in failed: ${(error as Error).message}`);
+      return res.redirect(frontendUrl(`/login?error=${reason}`));
+    }
   }
 
   @HttpCode(200)

@@ -39,3 +39,13 @@ services:
         sync: false
       - key: ADMIN_EMAILS # comma-separated emails that can open /admin
         sync: false
+      # Google sign-in and Calendar. Redirect URIs are <this service's URL>
+      # /auth/google/callback and /calendar/oauth2callback.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_LOGIN_REDIRECT_URI
+        sync: false
+      - key: GOOGLE_OAUTH_REDIRECT_URI
+        sync: false

@@ -23,6 +23,8 @@ model User {
   // with a CreditTransaction row, so the ledger and the balance stay in step.
   credits              Int       @default(0)
   googleRefreshToken   String?
+  // Google account ("sub") linked by Sign in with Google.
+  googleId             String?   @unique
   refreshTokenHash     String?
   // Set by an admin. A suspended account cannot sign in or refresh tokens.
   suspendedAt          DateTime?
