@@ -91,7 +91,9 @@ Sign-in uses httpOnly cookies set by the API. When the web app and API are on di
 docker build -f apps/api/Dockerfile -t skillswap-api .
 ```
 
-**Render:**
+**Render (Blueprint):** `render.yaml` describes the API service. In Render choose **New → Blueprint**, pick this repo, and paste the values it asks for (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `RESEND_API_KEY`, `DAILY_API_KEY`, `ADMIN_EMAILS`). The JWT and CSRF secrets are generated for you.
+
+**Render (by hand):**
 1. Create a **New Web Service** and connect your GitHub repo
 2. Leave **Root Directory** empty
 3. Set **Runtime** to `Docker` and **Dockerfile Path** to `apps/api/Dockerfile`

@@ -1,0 +1,41 @@
+# Render Blueprint for the API. In Render: New > Blueprint > pick this repo.
+# Runs as a long-lived server, so Socket.IO (live chat, online status) works.
+services:
+  - type: web
+    name: skill-swap-api
+    runtime: docker
+    plan: free
+    region: ohio # same region as the Neon database (us-east-2)
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - apps/api/**
+        - package-lock.json
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOWED_ORIGIN
+        value: https://skill-swap-web-three.vercel.app
+      - key: FRONTEND_URL
+        value: https://skill-swap-web-three.vercel.app
+      # Random secrets, created by Render on the first deploy.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: CSRF_SECRET
+        generateValue: true
+      # Pasted in the Render dashboard when the Blueprint is created.
+      - key: DATABASE_URL # Neon pooled connection string (host contains -pooler)
+        sync: false
+      - key: DATABASE_URL_UNPOOLED # Neon direct connection string, used for migrations
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: DAILY_API_KEY
+        sync: false
+      - key: ADMIN_EMAILS # comma-separated emails that can open /admin
+        sync: false
