@@ -134,6 +134,9 @@ export class UsersService {
             select: { matchId: true, content: true, createdAt: true },
           },
           blocksMade: { select: { createdAt: true, blocked: name } },
+          problemReports: {
+            select: { message: true, page: true, createdAt: true },
+          },
           reportsMade: {
             select: {
               reason: true,
@@ -170,6 +173,156 @@ export class UsersService {
       }),
     ]);
     return { exportedAt: new Date(), account, connections, sessions };
+  }
+
+  /**
+   * What needs the user's attention, built from existing records (there is
+   * no notifications table). Items marked action need the user to do
+   * something; the nav badge counts those.
+   */
+  async getNotifications(userId: string) {
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    const mine = { OR: [{ userAId: userId }, { userBId: userId }] };
+    const name = { select: { id: true, name: true } };
+
+    const [incoming, accepted, sessions, redemptions, messages] =
+      await Promise.all([
+        this.prisma.match.findMany({
+          where: { userBId: userId, status: 'PENDING' },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+          select: { id: true, createdAt: true, userA: name },
+        }),
+        this.prisma.match.findMany({
+          where: {
+            userAId: userId,
+            status: 'ACCEPTED',
+            updatedAt: { gte: new Date(now - 7 * day) },
+          },
+          take: 20,
+          select: { id: true, updatedAt: true, userB: name },
+        }),
+        this.prisma.session.findMany({
+          where: {
+            match: mine,
+            OR: [
+              {
+                status: 'SCHEDULED',
+                scheduledAt: { lte: new Date(now + day) },
+              },
+              {
+                status: 'COMPLETED',
+                scheduledAt: { gte: new Date(now - 14 * day) },
+                reviews: { none: { reviewerId: userId } },
+              },
+            ],
+          },
+          take: 30,
+          select: {
+            id: true,
+            topic: true,
+            status: true,
+            scheduledAt: true,
+            durationMinutes: true,
+            teacherId: true,
+            match: { select: { userA: name, userB: name } },
+          },
+        }),
+        this.prisma.redemption.findMany({
+          where: {
+            userId,
+            status: { not: 'PENDING' },
+            updatedAt: { gte: new Date(now - 14 * day) },
+          },
+          select: { id: true, title: true, status: true, updatedAt: true },
+        }),
+        this.prisma.message.findMany({
+          where: {
+            match: { ...mine, status: 'ACCEPTED' },
+            senderId: { not: userId },
+            createdAt: { gte: new Date(now - 3 * day) },
+          },
+          distinct: ['matchId'],
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+          select: { matchId: true, createdAt: true, sender: name },
+        }),
+      ]);
+
+    type Item = {
+      id: string;
+      text: string;
+      href: string;
+      at: Date;
+      action: boolean;
+    };
+    const items: Item[] = [
+      ...incoming.map((m) => ({
+        id: `request:${m.id}`,
+        text: `${m.userA.name} wants to connect`,
+        href: '/matches?tab=requests',
+        at: m.createdAt,
+        action: true,
+      })),
+      ...accepted.map((m) => ({
+        id: `accepted:${m.id}`,
+        text: `${m.userB.name} accepted your request. Say hello.`,
+        href: `/chat/${m.id}`,
+        at: m.updatedAt,
+        action: false,
+      })),
+      ...messages.map((m) => ({
+        id: `message:${m.matchId}`,
+        text: `New message from ${m.sender.name}`,
+        href: `/chat/${m.matchId}`,
+        at: m.createdAt,
+        action: false,
+      })),
+      ...redemptions.map((r) => ({
+        id: `reward:${r.id}`,
+        text:
+          r.status === 'FULFILLED'
+            ? `Your ${r.title} reward is ready`
+            : `Your ${r.title} reward request was declined and refunded`,
+        href: '/rewards',
+        at: r.updatedAt,
+        action: false,
+      })),
+    ];
+
+    for (const s of sessions) {
+      const partner =
+        s.match.userA.id === userId ? s.match.userB : s.match.userA;
+      const title = s.topic ?? 'Your session';
+      const end = s.scheduledAt.getTime() + s.durationMinutes * 60000;
+      const base = { href: `/sessions/${s.id}`, at: s.scheduledAt };
+      if (s.status === 'COMPLETED') {
+        items.push({
+          ...base,
+          id: `review:${s.id}`,
+          text: `Review ${partner.name} for ${title}`,
+          action: true,
+        });
+      } else if (end > now) {
+        items.push({
+          ...base,
+          id: `soon:${s.id}`,
+          text: `${title} with ${partner.name} starts soon`,
+          action: false,
+        });
+      } else if (s.teacherId !== userId) {
+        // The learner (or either person in a swap) confirms it happened.
+        items.push({
+          ...base,
+          id: `confirm:${s.id}`,
+          text: `Did ${title} with ${partner.name} happen? Mark it complete.`,
+          action: true,
+        });
+      }
+    }
+
+    return items.sort((a, b) => b.at.getTime() - a.at.getTime());
   }
 
   /** Everything the dashboard needs in one round trip. */

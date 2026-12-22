@@ -28,6 +28,11 @@ export class UsersController {
     return this.usersService.getOverview(userId);
   }
 
+  @Get('me/notifications')
+  getNotifications(@UserId() userId: string) {
+    return this.usersService.getNotifications(userId);
+  }
+
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Get('me/export')
   exportData(@UserId() userId: string) {

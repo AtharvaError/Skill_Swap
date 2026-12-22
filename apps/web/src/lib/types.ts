@@ -287,6 +287,24 @@ export interface AdminSummary {
   suspendedUsers: number;
   openReports: number;
   pendingRedemptions: number;
+  openProblems: number;
+}
+
+export interface AdminProblem {
+  id: string;
+  message: string;
+  page: string | null;
+  createdAt: string;
+  user: { id: string; name: string; email: string; avatarUrl: string | null };
+}
+
+/** Built by the API from existing records; `action` items need doing. */
+export interface AppNotification {
+  id: string;
+  text: string;
+  href: string;
+  at: string;
+  action: boolean;
 }
 
 export interface AdminReport {

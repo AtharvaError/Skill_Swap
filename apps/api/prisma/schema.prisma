@@ -53,6 +53,22 @@ model User {
   blockedBy       Block[]             @relation("Blocked")
   reportsMade     Report[]            @relation("Reporter")
   reportsReceived Report[]            @relation("Reported")
+  problemReports  ProblemReport[]
+}
+
+// A bug or problem a member reported from the help assistant, for admins.
+model ProblemReport {
+  id        String    @id @default(uuid())
+  userId    String
+  message   String
+  // The page the member was on, e.g. "/sessions/<id>".
+  page      String?
+  createdAt DateTime  @default(now())
+  closedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([closedAt, createdAt])
 }
 
 model Skill {

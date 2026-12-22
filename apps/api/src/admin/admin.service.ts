@@ -26,14 +26,49 @@ export class AdminService {
   ) {}
 
   async summary() {
-    const [users, suspendedUsers, openReports, pendingRedemptions] =
-      await Promise.all([
-        this.prisma.user.count(),
-        this.prisma.user.count({ where: { suspendedAt: { not: null } } }),
-        this.prisma.report.count({ where: { status: 'OPEN' } }),
-        this.prisma.redemption.count({ where: { status: 'PENDING' } }),
-      ]);
-    return { users, suspendedUsers, openReports, pendingRedemptions };
+    const [
+      users,
+      suspendedUsers,
+      openReports,
+      pendingRedemptions,
+      openProblems,
+    ] = await Promise.all([
+      this.prisma.user.count(),
+      this.prisma.user.count({ where: { suspendedAt: { not: null } } }),
+      this.prisma.report.count({ where: { status: 'OPEN' } }),
+      this.prisma.redemption.count({ where: { status: 'PENDING' } }),
+      this.prisma.problemReport.count({ where: { closedAt: null } }),
+    ]);
+    return {
+      users,
+      suspendedUsers,
+      openReports,
+      pendingRedemptions,
+      openProblems,
+    };
+  }
+
+  listProblems() {
+    return this.prisma.problemReport.findMany({
+      where: { closedAt: null },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+      select: {
+        id: true,
+        message: true,
+        page: true,
+        createdAt: true,
+        user: { select: personSelect },
+      },
+    });
+  }
+
+  async closeProblem(id: string) {
+    const { count } = await this.prisma.problemReport.updateMany({
+      where: { id, closedAt: null },
+      data: { closedAt: new Date() },
+    });
+    if (count === 0) throw new NotFoundException('Problem report not found');
   }
 
   listReports(status: ReportStatus) {

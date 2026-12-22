@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { HelpCircle, Send, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { getApiErrorMessage } from '@/lib/errors';
 import { useMe } from '@/lib/hooks';
 import { FALLBACK_ANSWER, HELP_TOPICS, findTopic, type HelpTopic, type LiveTopic } from '@/lib/help';
 import type { ConnectionRequests, Me, Session, Wallet } from '@/lib/types';
@@ -68,6 +70,9 @@ export function HelpAssistant() {
   const [messages, setMessages] = useState<Message[]>([GREETING]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  // Writing a problem report for admins instead of asking a question.
+  const [reporting, setReporting] = useState(false);
+  const pathname = usePathname();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
 
@@ -99,6 +104,22 @@ export function HelpAssistant() {
     setMessages((m) => [...m, reply]);
   };
 
+  const sendReport = async () => {
+    const message = input.trim();
+    if (message.length < 5 || busy) return;
+    setBusy(true);
+    try {
+      await api.post('/problems', { message, page: pathname });
+      setMessages((m) => [...m, { from: 'me', text: message }, { from: 'bot', text: 'Thanks. Your report went to the SkillSwap admins.' }]);
+      setInput('');
+      setReporting(false);
+    } catch (error) {
+      setMessages((m) => [...m, { from: 'bot', text: getApiErrorMessage(error, 'Your report did not send. Try again in a moment.') }]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       {open ? (
@@ -110,6 +131,17 @@ export function HelpAssistant() {
         >
           <header className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
             <h2 className="text-sm font-semibold">SkillSwap help</h2>
+            <button
+              type="button"
+              onClick={() => {
+                setReporting((r) => !r);
+                inputRef.current?.focus();
+              }}
+              aria-pressed={reporting}
+              className="ml-auto mr-1 rounded-lg px-2 py-1 text-xs text-slate-400 transition hover:bg-white/5 hover:text-white"
+            >
+              {reporting ? 'Ask a question' : 'Report a problem'}
+            </button>
             <button
               type="button"
               onClick={() => setOpen(false)}
@@ -146,7 +178,7 @@ export function HelpAssistant() {
             {busy ? <li className="text-slate-500">Looking that up…</li> : null}
           </ol>
 
-          <div className="flex flex-wrap gap-1.5 border-t border-white/[0.06] px-3 pt-3">
+          <div className={`${reporting ? 'hidden' : 'flex'} flex-wrap gap-1.5 border-t border-white/[0.06] px-3 pt-3`}>
             {HELP_TOPICS.filter((t) => t.chip).map((t) => (
               <button
                 key={t.id}
@@ -163,7 +195,7 @@ export function HelpAssistant() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void ask(input);
+              void (reporting ? sendReport() : ask(input));
             }}
             className="flex gap-2 p-3"
           >
@@ -171,15 +203,15 @@ export function HelpAssistant() {
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              maxLength={300}
-              placeholder="Ask about SkillSwap"
-              aria-label="Your question"
+              maxLength={reporting ? 2000 : 300}
+              placeholder={reporting ? 'What went wrong?' : 'Ask about SkillSwap'}
+              aria-label={reporting ? 'Describe the problem' : 'Your question'}
               className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-purple-400/60 focus:outline-none"
             />
             <button
               type="submit"
-              disabled={busy || !input.trim()}
-              aria-label="Send question"
+              disabled={busy || (reporting ? input.trim().length < 5 : !input.trim())}
+              aria-label={reporting ? 'Send report' : 'Send question'}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-purple-600 text-white transition hover:bg-purple-500 disabled:opacity-40"
             >
               <Send className="h-4 w-4" aria-hidden="true" />

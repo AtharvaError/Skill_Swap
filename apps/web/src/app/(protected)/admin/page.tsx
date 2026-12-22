@@ -10,6 +10,7 @@ import { getApiErrorMessage } from '@/lib/errors';
 import { formatDateTime } from '@/lib/format';
 import { useDebounced, useMe } from '@/lib/hooks';
 import type {
+  AdminProblem,
   AdminRedemption,
   AdminReport,
   AdminReward,
@@ -33,6 +34,7 @@ const REASON_LABELS: Record<ReportReason, string> = {
 
 const TABS = [
   { key: 'reports', label: 'Reports' },
+  { key: 'problems', label: 'Problems' },
   { key: 'rewards', label: 'Reward requests' },
   { key: 'catalogue', label: 'Catalogue' },
   { key: 'users', label: 'Users' },
@@ -137,6 +139,42 @@ function ReportsTab() {
               </Link>
             ) : null}
           </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ProblemsTab() {
+  const { data, isLoading } = useQuery({
+    queryKey: ['admin', 'problems'],
+    queryFn: async () => (await api.get<AdminProblem[]>('/admin/problems')).data,
+  });
+  const close = useAdminAction((id: string) => api.post(`/admin/problems/${id}/close`), 'Problem closed');
+
+  if (isLoading) return <div className="skeleton h-40 rounded-3xl" role="status" aria-label="Loading problems" />;
+  if (!data?.length) return <p className="glass-card rounded-3xl p-8 text-center text-slate-400">No open problem reports.</p>;
+
+  return (
+    <ul className="space-y-3">
+      {data.map((problem) => (
+        <li key={problem.id} className="glass-card rounded-3xl p-5">
+          <p className="text-sm text-slate-300">
+            <span className="font-medium text-white">{problem.user.name}</span>{' '}
+            <span className="text-slate-500">({problem.user.email})</span>
+            <span className="text-slate-500"> · {formatDateTime(problem.createdAt)}</span>
+          </p>
+          {problem.page ? <p className="mt-1 text-xs text-slate-500">On {problem.page}</p> : null}
+          <p className="mt-3 whitespace-pre-wrap rounded-2xl bg-white/[0.04] p-3 text-sm text-slate-200">
+            {problem.message}
+          </p>
+          <Button
+            onClick={() => close.mutate(problem.id)}
+            disabled={close.isPending}
+            className="mt-4 bg-emerald-600 text-white hover:bg-emerald-500"
+          >
+            Mark fixed
+          </Button>
         </li>
       ))}
     </ul>
@@ -464,6 +502,7 @@ export default function AdminPage() {
 
   const counts: Partial<Record<Tab, number>> = {
     reports: summary?.openReports,
+    problems: summary?.openProblems,
     rewards: summary?.pendingRedemptions,
   };
 
@@ -514,6 +553,8 @@ export default function AdminPage() {
               <div className="skeleton h-40 rounded-3xl" role="status" aria-label="Loading" />
             ) : tab === 'reports' ? (
               <ReportsTab />
+            ) : tab === 'problems' ? (
+              <ProblemsTab />
             ) : tab === 'rewards' ? (
               <RewardsTab />
             ) : tab === 'catalogue' ? (

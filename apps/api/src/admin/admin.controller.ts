@@ -50,6 +50,18 @@ export class AdminController {
     return this.adminService.resolveReport(id, dto.status);
   }
 
+  @Get('problems')
+  listProblems() {
+    return this.adminService.listProblems();
+  }
+
+  @HttpCode(200)
+  @Post('problems/:id/close')
+  async closeProblem(@Param('id', ParseUUIDPipe) id: string) {
+    await this.adminService.closeProblem(id);
+    return { message: 'Closed' };
+  }
+
   @Get('users')
   listUsers(@Query('q') search?: string) {
     return this.adminService.listUsers(

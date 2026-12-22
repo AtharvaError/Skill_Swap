@@ -2,14 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Bell, Calendar, Coins, LayoutDashboard, LogOut, MessageSquare, Shield, Trophy, Users, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { HelpAssistant } from '@/components/HelpAssistant';
 import { VerifyEmailBanner } from '@/components/VerifyEmailBanner';
 import { api } from '@/lib/api';
-import { useMe } from '@/lib/hooks';
-import type { ConnectionRequests } from '@/lib/types';
+import { useMe, useNotifications } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { Avatar } from '@/components/Avatar';
 
@@ -31,12 +30,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const { data: me } = useMe();
 
-  const { data: requests } = useQuery({
-    queryKey: ['requests'],
-    queryFn: async () => (await api.get<ConnectionRequests>('/matches/requests')).data,
-    refetchInterval: 30000,
-  });
-  const pendingCount = requests?.incoming.length ?? 0;
+  const { data: notifications } = useNotifications();
+  const pendingCount = notifications?.filter((item) => item.action).length ?? 0;
 
   const logout = async () => {
     try {
@@ -115,12 +110,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {me?.credits ?? 0}
             </Link>
             <Link
-              href="/matches?tab=requests"
+              href="/notifications"
+              aria-current={isActive(pathname, '/notifications') ? 'page' : undefined}
               className="relative flex h-9 w-9 items-center justify-center rounded-xl text-slate-300 transition hover:bg-white/5 hover:text-white"
               aria-label={
                 pendingCount > 0
-                  ? `${pendingCount} pending connection request${pendingCount === 1 ? '' : 's'}`
-                  : 'Connection requests'
+                  ? `${pendingCount} notification${pendingCount === 1 ? ' needs' : 's need'} you`
+                  : 'Notifications'
               }
             >
               <Bell className="h-4 w-4" aria-hidden="true" />

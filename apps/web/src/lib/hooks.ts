@@ -3,13 +3,22 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { Me } from '@/lib/types';
+import type { AppNotification, Me } from '@/lib/types';
 
 /** The signed-in user. Shares its cache entry with ProtectedRoute. */
 export function useMe() {
   return useQuery({
     queryKey: ['me'],
     queryFn: async () => (await api.get<Me>('/users/me')).data,
+  });
+}
+
+/** What needs the user's attention. Shared by the nav badge and its page. */
+export function useNotifications() {
+  return useQuery({
+    queryKey: ['notifications'],
+    queryFn: async () => (await api.get<AppNotification[]>('/users/me/notifications')).data,
+    refetchInterval: 60000,
   });
 }
 
