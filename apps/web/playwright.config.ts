@@ -29,11 +29,14 @@ export default defineConfig({
           url: 'http://localhost:3001/health',
           cwd: '../..',
           // Plain localhost cookies, no reminder timer, emails only logged.
-          env: { NODE_ENV: 'test' },
+          env: { NODE_ENV: 'test', PORT: '3001' },
+          stdout: 'pipe',
           timeout: 120_000,
         },
         {
-          command: 'npm run start --workspace=apps/web',
+          // next start reads PORT too, so pin it away from the API's.
+          command: 'npm run start --workspace=apps/web -- -p 3000',
+          stdout: 'pipe',
           url: 'http://localhost:3000',
           cwd: '../..',
           timeout: 120_000,

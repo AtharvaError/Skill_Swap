@@ -78,7 +78,6 @@ jobs:
 
     env:
       DATABASE_URL: "postgresql://skillswap:skillswap@localhost:5432/skillswap"
-      PORT: 3001
       ALLOWED_ORIGIN: "http://localhost:3000"
       FRONTEND_URL: "http://localhost:3000"
       JWT_SECRET: "ci-e2e-secret-do-not-use-in-prod-0123456789"
