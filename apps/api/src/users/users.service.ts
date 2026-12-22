@@ -31,6 +31,7 @@ export class UsersService {
         credits: true,
         googleRefreshToken: true,
         emailVerifiedAt: true,
+        publicProfile: true,
         ratingAvg: true,
         createdAt: true,
         badges: {
@@ -66,9 +67,59 @@ export class UsersService {
         college: dto.college,
         avatarUrl: dto.avatarUrl,
         availability: dto.availability,
+        publicProfile: dto.publicProfile,
       },
     });
     return this.getMe(userId);
+  }
+
+  /**
+   * The page search engines see at /u/<id>: only for members who opted in,
+   * and only what they'd show any visitor. No contact details.
+   */
+  async getIndexableProfile(userId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, publicProfile: true, suspendedAt: null },
+      select: {
+        id: true,
+        name: true,
+        avatarUrl: true,
+        bio: true,
+        college: true,
+        ratingAvg: true,
+        createdAt: true,
+        offeredSkills: {
+          orderBy: { skill: { name: 'asc' } },
+          select: { proficiency: true, skill: { select: { name: true } } },
+        },
+        wantedSkills: {
+          orderBy: { skill: { name: 'asc' } },
+          select: { skill: { select: { name: true } } },
+        },
+        _count: { select: { reviewsGotten: true } },
+      },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    const { offeredSkills, wantedSkills, _count, ...rest } = user;
+    return {
+      ...rest,
+      reviewCount: _count.reviewsGotten,
+      teaches: offeredSkills.map((o) => ({
+        name: o.skill.name,
+        proficiency: o.proficiency,
+      })),
+      learns: wantedSkills.map((w) => w.skill.name),
+    };
+  }
+
+  /** Ids of opted-in profiles, for the sitemap. */
+  listIndexableProfiles() {
+    return this.prisma.user.findMany({
+      where: { publicProfile: true, suspendedAt: null },
+      orderBy: { createdAt: 'desc' },
+      take: 5000,
+      select: { id: true, createdAt: true },
+    });
   }
 
   /**
@@ -399,7 +450,9 @@ export class UsersService {
           availability: true,
           credits: true,
           ratingAvg: true,
-          _count: { select: { reviewsGotten: true, badges: true } },
+          _count: {
+            select: { reviewsGotten: true, badges: true, referrals: true },
+          },
         },
       }),
     ]);
@@ -419,6 +472,7 @@ export class UsersService {
         credits: me.credits,
         reviewCount: me._count.reviewsGotten,
         ratingAvg: me.ratingAvg ?? 0,
+        invitesJoined: me._count.referrals,
       },
       profile: {
         hasBio: Boolean(me.bio),

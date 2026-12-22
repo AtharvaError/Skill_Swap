@@ -29,7 +29,9 @@ export default function SignupPage() {
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     try {
-      await api.post('/auth/signup', values);
+      // Invite links look like /signup?ref=<member id>.
+      const ref = new URLSearchParams(window.location.search).get('ref') ?? undefined;
+      await api.post('/auth/signup', { ...values, ref });
       toast.success('Account created');
       router.push('/dashboard');
     } catch (err: unknown) {

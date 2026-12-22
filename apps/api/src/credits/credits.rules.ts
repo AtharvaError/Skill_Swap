@@ -13,6 +13,10 @@ export const SIGNUP_BONUS = 8;
 
 export const FIVE_STAR_REVIEW_BONUS = 2;
 
+/** Paid to both people when an invited friend finishes their first session. */
+export const INVITE_BONUS = 4;
+export const MAX_PAID_INVITES = 10;
+
 const BADGE_BONUSES: Record<string, number> = {
   'First Swap': 4,
   Mentor: 20,

@@ -565,6 +565,75 @@ function BlockedCard() {
   );
 }
 
+function ShareCard({ user }: { user: Me }) {
+  const queryClient = useQueryClient();
+  const [origin] = useState(() => (typeof window === 'undefined' ? '' : window.location.origin));
+  const inviteLink = `${origin}/signup?ref=${user.id}`;
+  const publicLink = `${origin}/u/${user.id}`;
+
+  const togglePublic = useMutation({
+    mutationFn: async (publicProfile: boolean) => (await api.patch<Me>('/users/me', { publicProfile })).data,
+    onSuccess: (me) => {
+      queryClient.setQueryData(['me'], me);
+      toast.success(me.publicProfile ? 'Your profile page is public' : 'Your profile page is private again');
+    },
+    onError: (error: unknown) => toast.error(getApiErrorMessage(error, 'Could not change that setting')),
+  });
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('Link copied');
+    } catch {
+      toast.error('Could not copy. Select the link and copy it yourself.');
+    }
+  };
+
+  return (
+    <section className="glass-card space-y-5 rounded-3xl p-6" aria-labelledby="share-heading">
+      <h2 id="share-heading" className="text-xl font-semibold text-white">
+        Invite friends
+      </h2>
+      <div>
+        <p className="text-sm text-slate-400">
+          When a friend joins with your link and finishes their first session, you both get 4 credits.
+        </p>
+        <div className="mt-3 flex gap-2">
+          <Input readOnly value={inviteLink} aria-label="Your invite link" onFocus={(e) => e.target.select()} />
+          <Button onClick={() => copy(inviteLink)} className="h-9 shrink-0 bg-purple-700 px-4 text-white hover:bg-purple-600">
+            Copy
+          </Button>
+        </div>
+      </div>
+      <div className="border-t border-white/10 pt-5">
+        <label className="flex items-start gap-3 text-sm text-slate-200">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 accent-purple-500"
+            checked={user.publicProfile}
+            disabled={togglePublic.isPending}
+            onChange={(event) => togglePublic.mutate(event.target.checked)}
+          />
+          <span>
+            Public profile page
+            <span className="block text-slate-400">
+              Anyone, including search engines, can see your name, photo, bio, college, rating and skills at your page.
+              Your email and messages stay private.
+            </span>
+          </span>
+        </label>
+        {user.publicProfile ? (
+          <p className="mt-3 text-sm">
+            <Link href={`/u/${user.id}`} className="break-all text-purple-200 underline underline-offset-2">
+              {publicLink}
+            </Link>
+          </p>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 function AccountDataCard({ user }: { user: Me }) {
   const [confirming, setConfirming] = useState(false);
   const [typedEmail, setTypedEmail] = useState('');
@@ -834,6 +903,7 @@ export default function ProfilePage() {
                   <CalendarCard user={user} />
                 </SlideUp>
               ) : null}
+              <ShareCard user={user} />
               <BlockedCard />
               <AccountDataCard user={user} />
             </div>

@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsNotEmpty,
   IsOptional,
@@ -55,4 +56,8 @@ export class UpdateProfileDto {
   @IsIn(AVAILABILITY_SLOTS, { each: true })
   @IsOptional()
   availability?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  publicProfile?: boolean;
 }

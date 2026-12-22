@@ -29,6 +29,9 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image", title: defaultTitle, description: siteDescription },
   robots: { index: true, follow: true },
+  // Home-screen install on iPhone and iPad.
+  appleWebApp: { capable: true, title: siteName, statusBarStyle: "black-translucent" },
+  icons: { apple: "/pwa/180" },
   // Paste the codes from Google Search Console and Bing Webmaster Tools.
   verification: {
     google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,

@@ -37,8 +37,14 @@ model User {
   // SHA-256 of the emailed verification token, as with password resets.
   emailVerifyHash      String?   @unique
   emailVerifyExpires   DateTime?
+  // Who invited this member with their invite link.
+  referredById         String?
+  // Opted in to a public page at /u/<id> that search engines may index.
+  publicProfile        Boolean   @default(false)
   createdAt            DateTime  @default(now())
 
+  referredBy      User?               @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals       User[]              @relation("Referrals")
   offeredSkills   OfferedSkill[]
   wantedSkills    WantedSkill[]
   matchesAsA      Match[]             @relation("MatchUserA")

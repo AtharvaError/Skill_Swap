@@ -14,6 +14,8 @@ import { CreditsService } from '../credits/credits.service';
 import { MailService } from '../mail/mail.service';
 import {
   FIVE_STAR_REVIEW_BONUS,
+  INVITE_BONUS,
+  MAX_PAID_INVITES,
   TEACHER_CONFIRM_GRACE_MS,
   badgeBonus,
   lessonCost,
@@ -557,7 +559,9 @@ export class SessionsService {
       this.prisma.user.findUnique({
         where: { id: userId },
         select: {
+          name: true,
           ratingAvg: true,
+          referredBy: { select: { id: true, name: true } },
           offeredSkills: {
             select: { skillId: true, skill: { select: { name: true } } },
           },
@@ -624,6 +628,10 @@ export class SessionsService {
       }
     }
 
+    if (completedSessions >= 1 && user.referredBy) {
+      await this.rewardInvite(userId, user.name, user.referredBy);
+    }
+
     for (const { name, criteria } of badgesToAward) {
       const badge = await this.prisma.badge.upsert({
         where: { name },
@@ -646,5 +654,38 @@ export class SessionsService {
         key: `badge:${badge.id}`,
       });
     }
+  }
+
+  /**
+   * Once an invited member completes their first session, they and the
+   * member who invited them each get INVITE_BONUS, once. An inviter is paid
+   * for at most MAX_PAID_INVITES friends. Bonus credits can't be cashed out
+   * for rewards, so inviting made-up accounts isn't worth much.
+   */
+  private async rewardInvite(
+    userId: string,
+    name: string,
+    referrer: { id: string; name: string },
+  ) {
+    const key = `invite:${userId}`;
+    const paid = await this.prisma.creditTransaction.count({
+      where: { userId: referrer.id, key: { startsWith: 'invite:' } },
+    });
+    if (paid >= MAX_PAID_INVITES) return;
+
+    await this.creditsService.grantOnce({
+      userId: referrer.id,
+      amount: INVITE_BONUS,
+      type: 'ACHIEVEMENT',
+      description: `Invite bonus: ${name} finished their first session`,
+      key,
+    });
+    await this.creditsService.grantOnce({
+      userId,
+      amount: INVITE_BONUS,
+      type: 'ACHIEVEMENT',
+      description: `Invite bonus: you joined through ${referrer.name}`,
+      key: 'invited',
+    });
   }
 }

@@ -2,7 +2,9 @@ import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsNotEmpty,
+  IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -28,4 +30,9 @@ export class SignupDto {
   @IsNotEmpty()
   @MaxLength(100)
   name!: string;
+
+  /** Id of the member whose invite link brought this person here. */
+  @IsOptional()
+  @IsUUID()
+  ref?: string;
 }

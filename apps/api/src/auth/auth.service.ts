@@ -47,11 +47,19 @@ export class AuthService {
     if (existingUser) throw new ConflictException('Email already in use');
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
+    // An invite link from an account that no longer exists is ignored.
+    const referrer = dto.ref
+      ? await this.prisma.user.findUnique({
+          where: { id: dto.ref },
+          select: { id: true },
+        })
+      : null;
     const user = await this.prisma.user.create({
       data: {
         email: dto.email,
         name: dto.name,
         passwordHash,
+        referredById: referrer?.id,
       },
     });
 

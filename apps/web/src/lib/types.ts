@@ -23,6 +23,7 @@ export interface Me {
   availability: string[];
   credits: number;
   emailVerified: boolean;
+  publicProfile: boolean;
   ratingAvg: number | null;
   reviewCount: number;
   hasGoogleCalendar: boolean;
@@ -151,6 +152,7 @@ export interface Overview {
     credits: number;
     reviewCount: number;
     ratingAvg: number;
+    invitesJoined: number;
   };
   profile: {
     hasBio: boolean;
