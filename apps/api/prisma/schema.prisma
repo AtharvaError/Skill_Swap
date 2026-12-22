@@ -54,6 +54,24 @@ model User {
   reportsMade     Report[]            @relation("Reporter")
   reportsReceived Report[]            @relation("Reported")
   problemReports  ProblemReport[]
+  skillPosts      SkillPost[]
+}
+
+// "I want to learn X" posts on the Discover page's Wanted tab.
+model SkillPost {
+  id        String    @id @default(uuid())
+  userId    String
+  skillId   String
+  note      String?
+  createdAt DateTime  @default(now())
+  // Set when the author takes the post down.
+  closedAt  DateTime?
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill Skill @relation(fields: [skillId], references: [id])
+
+  @@index([closedAt, createdAt])
+  @@index([userId])
 }
 
 // A bug or problem a member reported from the help assistant, for admins.
@@ -78,6 +96,7 @@ model Skill {
 
   offeredBy OfferedSkill[]
   wantedBy  WantedSkill[]
+  posts     SkillPost[]
 }
 
 model OfferedSkill {

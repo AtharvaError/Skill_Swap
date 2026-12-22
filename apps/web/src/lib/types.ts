@@ -154,6 +154,7 @@ export interface Overview {
   };
   profile: {
     hasBio: boolean;
+    hasPhoto: boolean;
     offeredSkills: number;
     wantedSkills: number;
     availabilitySlots: number;
@@ -333,4 +334,15 @@ export interface AdminReward extends Reward {
   updatedAt: string;
   /** Requests that were not cancelled. */
   redeemed: number;
+}
+
+/** A "skill wanted" post on the Discover page. */
+export interface SkillPost {
+  id: string;
+  note: string | null;
+  createdAt: string;
+  skill: { id: string; name: string };
+  user: UserSummary;
+  mine: boolean;
+  youTeach: boolean;
 }

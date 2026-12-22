@@ -1,8 +1,18 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { userSummarySelect } from '../users/user-summary';
+import { visibleTo } from '../users/visibility';
 import { CreateOfferedSkillDto } from './dto/create-offered-skill.dto';
+import { CreateSkillPostDto } from './dto/create-skill-post.dto';
 import { CreateWantedSkillDto } from './dto/create-wanted-skill.dto';
+
+const POST_LIFETIME_MS = 60 * 24 * 60 * 60 * 1000;
+const MAX_OPEN_POSTS = 5;
 
 export const SKILL_CATALOG = [
   {
@@ -30,6 +40,71 @@ export const SKILL_CATALOG = [
 @Injectable()
 export class SkillsService {
   constructor(private prisma: PrismaService) {}
+
+  /**
+   * Open "skill wanted" posts from the last 60 days by people the viewer
+   * may see, with a flag for the skills the viewer can teach.
+   */
+  async listPosts(viewerId: string) {
+    const [posts, offered] = await Promise.all([
+      this.prisma.skillPost.findMany({
+        where: {
+          closedAt: null,
+          createdAt: { gte: new Date(Date.now() - POST_LIFETIME_MS) },
+          OR: [{ userId: viewerId }, { user: visibleTo(viewerId) }],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: {
+          id: true,
+          note: true,
+          createdAt: true,
+          skill: { select: { id: true, name: true } },
+          user: { select: userSummarySelect },
+        },
+      }),
+      this.prisma.offeredSkill.findMany({
+        where: { userId: viewerId },
+        select: { skillId: true },
+      }),
+    ]);
+    const teaches = new Set(offered.map((o) => o.skillId));
+    return posts.map((post) => ({
+      ...post,
+      mine: post.user.id === viewerId,
+      youTeach: teaches.has(post.skill.id),
+    }));
+  }
+
+  /** Posts a request and adds the skill to the author's wanted list. */
+  async createPost(userId: string, dto: CreateSkillPostDto) {
+    const open = await this.prisma.skillPost.count({
+      where: { userId, closedAt: null },
+    });
+    if (open >= MAX_OPEN_POSTS) {
+      throw new BadRequestException(
+        `You can have ${MAX_OPEN_POSTS} open posts. Take one down to post another.`,
+      );
+    }
+    const skill = await this.getOrCreateSkill(dto.name);
+    await this.prisma.wantedSkill.upsert({
+      where: { userId_skillId: { userId, skillId: skill.id } },
+      update: {},
+      create: { userId, skillId: skill.id },
+    });
+    return this.prisma.skillPost.create({
+      data: { userId, skillId: skill.id, note: dto.note },
+      select: { id: true },
+    });
+  }
+
+  async closePost(userId: string, postId: string) {
+    const { count } = await this.prisma.skillPost.updateMany({
+      where: { id: postId, userId, closedAt: null },
+      data: { closedAt: new Date() },
+    });
+    if (count === 0) throw new NotFoundException('Post not found');
+  }
 
   getCatalog() {
     return SKILL_CATALOG.reduce<Record<string, string[]>>((groups, group) => {

@@ -134,6 +134,14 @@ export class UsersService {
             select: { matchId: true, content: true, createdAt: true },
           },
           blocksMade: { select: { createdAt: true, blocked: name } },
+          skillPosts: {
+            select: {
+              note: true,
+              createdAt: true,
+              closedAt: true,
+              skill: { select: { name: true } },
+            },
+          },
           problemReports: {
             select: { message: true, page: true, createdAt: true },
           },
@@ -382,6 +390,7 @@ export class UsersService {
         where: { id: userId },
         select: {
           bio: true,
+          avatarUrl: true,
           availability: true,
           credits: true,
           ratingAvg: true,
@@ -408,6 +417,7 @@ export class UsersService {
       },
       profile: {
         hasBio: Boolean(me.bio),
+        hasPhoto: Boolean(me.avatarUrl),
         offeredSkills,
         wantedSkills,
         availabilitySlots: me.availability.length,

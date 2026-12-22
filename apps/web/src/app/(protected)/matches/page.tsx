@@ -3,22 +3,26 @@
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import { Calendar, Clock, Search } from 'lucide-react';
 import { api } from '@/lib/api';
+import { getApiErrorMessage } from '@/lib/errors';
 import { formatSlot } from '@/lib/availability';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { useDebounced, useNow } from '@/lib/hooks';
-import type { Connection, ConnectionRequests, MatchSuggestion } from '@/lib/types';
+import type { Connection, ConnectionRequests, MatchSuggestion, SkillPost } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Avatar } from '@/components/Avatar';
 import { ConnectionActions } from '@/components/ConnectionActions';
 import PageTransition, { StaggerItem, StaggerList } from '@/components/PageTransition';
 import { Rating } from '@/components/Rating';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 const TABS = [
   { key: 'discover', label: 'Discover' },
+  { key: 'wanted', label: 'Wanted' },
   { key: 'requests', label: 'Requests' },
   { key: 'connections', label: 'Connections' },
 ] as const;
@@ -231,6 +235,150 @@ function PersonRow({
   );
 }
 
+function WantedTab() {
+  const queryClient = useQueryClient();
+  const now = useNow();
+  const [skill, setSkill] = useState('');
+  const [note, setNote] = useState('');
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['skill-posts'],
+    queryFn: async () => (await api.get<SkillPost[]>('/skills/posts')).data,
+  });
+
+  const refresh = () => {
+    for (const key of ['skill-posts', 'skills', 'matches', 'overview']) queryClient.invalidateQueries({ queryKey: [key] });
+  };
+  const create = useMutation({
+    mutationFn: async () => {
+      await api.post('/skills/posts', { name: skill, note });
+    },
+    onSuccess: () => {
+      setSkill('');
+      setNote('');
+      refresh();
+      toast.success('Posted. It is on your wanted skills too.');
+    },
+    onError: (error: unknown) => toast.error(getApiErrorMessage(error, 'Could not post that')),
+  });
+  const close = useMutation({
+    mutationFn: async (id: string) => {
+      await api.post(`/skills/posts/${id}/close`);
+    },
+    onSuccess: () => {
+      refresh();
+      toast.success('Post taken down');
+    },
+    onError: (error: unknown) => toast.error(getApiErrorMessage(error, 'Could not take the post down')),
+  });
+
+  return (
+    <div className="space-y-6">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          create.mutate();
+        }}
+        className="glass-card space-y-3 rounded-3xl p-5"
+      >
+        <h2 className="text-lg font-semibold text-white">Ask for a skill</h2>
+        <p className="text-sm text-slate-400">
+          Can&apos;t find a match? Post what you want to learn and people who teach it can reach out.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
+          <div>
+            <label htmlFor="post-skill" className="mb-1 block text-xs font-medium text-slate-300">
+              Skill
+            </label>
+            <Input
+              id="post-skill"
+              value={skill}
+              onChange={(event) => setSkill(event.target.value)}
+              maxLength={60}
+              required
+              placeholder="e.g. Spanish"
+            />
+          </div>
+          <div>
+            <label htmlFor="post-note" className="mb-1 block text-xs font-medium text-slate-300">
+              What you&apos;re after (optional)
+            </label>
+            <Input
+              id="post-note"
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              maxLength={280}
+              placeholder="e.g. Conversation practice before a trip in March"
+            />
+          </div>
+        </div>
+        <Button
+          type="submit"
+          disabled={create.isPending || !skill.trim()}
+          className="h-9 bg-purple-700 px-4 text-white hover:bg-purple-600"
+        >
+          {create.isPending ? 'Posting…' : 'Post request'}
+        </Button>
+      </form>
+
+      {isLoading ? (
+        <div className="skeleton h-40 rounded-3xl" role="status" aria-label="Loading posts" />
+      ) : isError ? (
+        <p className="glass-card rounded-3xl p-8 text-center text-rose-200" role="alert">
+          Posts didn&apos;t load. Refresh the page to try again.
+        </p>
+      ) : !data?.length ? (
+        <p className="glass-card rounded-3xl p-8 text-center text-slate-400">
+          No requests yet. Yours can be the first.
+        </p>
+      ) : (
+        <ul className="space-y-3">
+          {data.map((post) => (
+            <li key={post.id} className="glass-card flex flex-wrap items-start gap-4 rounded-3xl p-4">
+              <Avatar name={post.user.name} src={post.user.avatarUrl} />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-slate-300">
+                  <Link href={`/users/${post.user.id}`} className="font-semibold text-white hover:underline">
+                    {post.mine ? 'You' : post.user.name}
+                  </Link>{' '}
+                  {post.mine ? 'want' : 'wants'} to learn{' '}
+                  <span className="font-semibold text-purple-200">{post.skill.name}</span>
+                </p>
+                {post.note ? <p className="mt-1 text-sm text-slate-400">{post.note}</p> : null}
+                <p className="mt-1 text-xs text-slate-500">
+                  {formatRelative(post.createdAt, now)}
+                  {post.youTeach && !post.mine ? (
+                    <span className="text-emerald-300"> · You teach this</span>
+                  ) : null}
+                </p>
+              </div>
+              {post.mine ? (
+                <Button
+                  onClick={() => close.mutate(post.id)}
+                  disabled={close.isPending}
+                  className="h-8 bg-white/5 px-3 text-white hover:bg-white/10"
+                >
+                  Take down
+                </Button>
+              ) : (
+                <Link
+                  href={`/users/${post.user.id}`}
+                  className={cn(
+                    'inline-flex h-8 items-center rounded-lg px-3 text-sm font-medium text-white',
+                    post.youTeach ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-white/5 hover:bg-white/10',
+                  )}
+                >
+                  {post.youTeach ? 'Offer to teach' : 'View profile'}
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function RequestsTab() {
   const now = useNow();
   const { data, isLoading, isError } = useQuery({
@@ -409,7 +557,7 @@ function MatchesContent() {
             aria-controls="people-panel"
             onClick={() => router.replace(key === 'discover' ? '/matches' : `/matches?tab=${key}`)}
             className={cn(
-              'flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition',
+              'flex flex-1 items-center justify-center gap-2 rounded-xl px-2 py-2 text-sm font-medium transition sm:px-3',
               tab === key ? 'bg-purple-700 text-white' : 'text-slate-400 hover:text-white',
             )}
           >
@@ -424,7 +572,7 @@ function MatchesContent() {
       </div>
 
       <div id="people-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {tab === 'discover' ? <DiscoverTab /> : tab === 'requests' ? <RequestsTab /> : <ConnectionsTab />}
+        {tab === 'discover' ? <DiscoverTab /> : tab === 'wanted' ? <WantedTab /> : tab === 'requests' ? <RequestsTab /> : <ConnectionsTab />}
       </div>
     </div>
   );

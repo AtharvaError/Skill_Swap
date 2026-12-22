@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseUUIDPipe,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import { UserId } from '../auth/current-user.decorator';
 import { SkillsService } from './skills.service';
 import { CreateOfferedSkillDto } from './dto/create-offered-skill.dto';
 import { CreateWantedSkillDto } from './dto/create-wanted-skill.dto';
+import { CreateSkillPostDto } from './dto/create-skill-post.dto';
 
 @Controller('skills')
 export class SkillsController {
@@ -22,6 +24,29 @@ export class SkillsController {
   @Get('catalog')
   getCatalog() {
     return this.skillsService.getCatalog();
+  }
+
+  @UseGuards(AuthGuard)
+  @Get('posts')
+  listPosts(@UserId() userId: string) {
+    return this.skillsService.listPosts(userId);
+  }
+
+  @UseGuards(AuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('posts')
+  createPost(@UserId() userId: string, @Body() dto: CreateSkillPostDto) {
+    return this.skillsService.createPost(userId, dto);
+  }
+
+  @UseGuards(AuthGuard)
+  @HttpCode(204)
+  @Post('posts/:id/close')
+  async closePost(
+    @UserId() userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.skillsService.closePost(userId, id);
   }
 
   @UseGuards(AuthGuard)

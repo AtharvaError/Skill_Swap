@@ -75,6 +75,8 @@ export default function DashboardPage() {
         { done: overview.profile.wantedSkills > 0, label: 'Add a skill you want to learn', href: '/profile' },
         { done: overview.profile.availabilitySlots > 0, label: 'Set your weekly availability', href: '/profile' },
         { done: overview.profile.hasBio, label: 'Write a short bio', href: '/profile' },
+        { done: overview.profile.hasPhoto, label: 'Add a profile photo', href: '/profile' },
+        { done: Boolean(user?.emailVerified), label: 'Confirm your email', href: '/profile' },
         { done: overview.stats.connections > 0, label: 'Connect with your first match', href: '/matches' },
       ]
     : [];
@@ -157,7 +159,8 @@ export default function DashboardPage() {
                     Finish setting up
                   </h2>
                   <p className="mt-1 text-sm text-slate-400">
-                    Matches are ranked by the skills and availability on your profile.
+                    {setupSteps.length - remainingSteps} of {setupSteps.length} done. Complete profiles get more{' '}
+                    connection requests, and matches are ranked by your skills and availability.
                   </p>
                   <ul className="mt-4 grid gap-2 sm:grid-cols-2">
                     {setupSteps.map((step) => (
