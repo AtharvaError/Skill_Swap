@@ -113,6 +113,7 @@ Demo accounts are `<name>@demo.skillswap.test`; the shared password is `DEMO_PAS
 | `npm test` | API unit tests |
 | `npm run test:e2e --workspace=apps/api` | API tests against the configured database |
 | `npm run test:smoke --workspace=apps/api` | End-to-end HTTP checks against a running API with demo data (needs bash) |
+| `npm run test:browser --workspace=apps/web` | Browser tests: sign up, post a skill request, sign out. Start the API and web app first; CI runs them against a throwaway Postgres |
 | `npm run db:migrate` | Apply pending database migrations |
 | `npm run db:seed` / `db:seed:reset` | Load or remove the demo community |
 

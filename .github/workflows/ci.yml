@@ -55,3 +55,70 @@ jobs:
         run: npm run build --workspace=apps/web
         env:
           NEXT_PUBLIC_API_URL: "http://localhost:3001"
+
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # A throwaway database that exists only for this job.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: skillswap
+          POSTGRES_PASSWORD: skillswap
+          POSTGRES_DB: skillswap
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U skillswap"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: "postgresql://skillswap:skillswap@localhost:5432/skillswap"
+      PORT: 3001
+      ALLOWED_ORIGIN: "http://localhost:3000"
+      FRONTEND_URL: "http://localhost:3000"
+      JWT_SECRET: "ci-e2e-secret-do-not-use-in-prod-0123456789"
+      JWT_REFRESH_SECRET: "ci-e2e-refresh-secret-do-not-use-in-prod-0123456789"
+      CSRF_SECRET: "ci-e2e-csrf-secret-do-not-use-in-prod-0123456789"
+      NEXT_PUBLIC_API_URL: "http://localhost:3001"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build API and apply migrations
+        run: |
+          npm run build --workspace=apps/api
+          npm run db:migrate --workspace=apps/api
+
+      - name: Build Web
+        run: npm run build --workspace=apps/web
+
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+
+      - name: Run browser tests
+        run: npx playwright test
+        working-directory: apps/web
+
+      - name: Keep the report when tests fail
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
