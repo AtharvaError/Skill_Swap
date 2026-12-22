@@ -35,15 +35,17 @@ import {
   refreshCookieOptions,
 } from './cookie.config';
 import type { JwtPayload } from './current-user.decorator';
+import { pathPrefix } from './proxy';
+import { signSocketToken } from './socket-token';
 
 // Ties Google's redirect back to the browser that started the sign-in.
 const GOOGLE_STATE_COOKIE = 'google_oauth_state';
-const googleStateCookieOptions = () => ({
+const googleStateCookieOptions = (req: Request) => ({
   httpOnly: true,
   // Lax is enough: Google's redirect back is a top-level GET navigation.
   sameSite: 'lax' as const,
   secure: process.env.NODE_ENV === 'production',
-  path: '/auth/google',
+  path: `${pathPrefix(req)}/auth/google`,
 });
 
 function frontendUrl(path: string) {
@@ -72,10 +74,11 @@ export class AuthController {
   @Post('signup')
   async signup(
     @Body() dto: SignupDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const tokens = await this.authService.signup(dto);
-    this.setCookies(res, tokens.access_token, tokens.refresh_token);
+    this.setCookies(req, res, tokens.access_token, tokens.refresh_token);
     return { message: 'Signup successful' };
   }
 
@@ -84,22 +87,23 @@ export class AuthController {
   @Post('login')
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const tokens = await this.authService.login(dto);
-    this.setCookies(res, tokens.access_token, tokens.refresh_token);
+    this.setCookies(req, res, tokens.access_token, tokens.refresh_token);
     return { message: 'Login successful' };
   }
 
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Get('google')
-  googleStart(@Res() res: Response) {
+  googleStart(@Req() req: Request, @Res() res: Response) {
     if (!this.authService.googleConfigured()) {
       return res.redirect(frontendUrl('/login?error=google_unavailable'));
     }
     const state = randomBytes(32).toString('hex');
     res.cookie(GOOGLE_STATE_COOKIE, state, {
-      ...googleStateCookieOptions(),
+      ...googleStateCookieOptions(req),
       maxAge: 10 * 60 * 1000,
     });
     return res.redirect(this.authService.googleAuthUrl(state));
@@ -116,7 +120,7 @@ export class AuthController {
     const expected = (req.cookies as Record<string, string> | undefined)?.[
       GOOGLE_STATE_COOKIE
     ];
-    res.clearCookie(GOOGLE_STATE_COOKIE, googleStateCookieOptions());
+    res.clearCookie(GOOGLE_STATE_COOKIE, googleStateCookieOptions(req));
 
     // A browser redirect from Google: every outcome goes back to the web app.
     try {
@@ -130,7 +134,7 @@ export class AuthController {
         throw new UnauthorizedException('Invalid OAuth state');
       }
       const tokens = await this.authService.googleSignIn(code);
-      this.setCookies(res, tokens.access_token, tokens.refresh_token);
+      this.setCookies(req, res, tokens.access_token, tokens.refresh_token);
       return res.redirect(frontendUrl('/dashboard'));
     } catch (error) {
       const reason =
@@ -160,7 +164,7 @@ export class AuthController {
       }
     }
 
-    this.clearCookies(res);
+    this.clearCookies(req, res);
     return { message: 'Logout successful' };
   }
 
@@ -202,6 +206,12 @@ export class AuthController {
     return { message: 'Password updated. You can sign in now.' };
   }
 
+  @UseGuards(AuthGuard)
+  @Get('socket-token')
+  async socketToken(@UserId() userId: string) {
+    return { token: await signSocketToken(this.jwtService, userId) };
+  }
+
   @HttpCode(200)
   @Post('refresh')
   async refresh(
@@ -221,10 +231,10 @@ export class AuthController {
         payload.sub,
         refreshToken,
       );
-      this.setCookies(res, tokens.access_token, tokens.refresh_token);
+      this.setCookies(req, res, tokens.access_token, tokens.refresh_token);
       return { message: 'Tokens refreshed' };
     } catch {
-      this.clearCookies(res);
+      this.clearCookies(req, res);
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
   }
@@ -235,19 +245,24 @@ export class AuthController {
     ];
   }
 
-  private setCookies(res: Response, accessToken: string, refreshToken: string) {
+  private setCookies(
+    req: Request,
+    res: Response,
+    accessToken: string,
+    refreshToken: string,
+  ) {
     res.cookie(ACCESS_COOKIE, accessToken, {
       ...accessCookieOptions(),
       maxAge: 15 * 60 * 1000, // 15 minutes
     });
     res.cookie(REFRESH_COOKIE, refreshToken, {
-      ...refreshCookieOptions(),
+      ...refreshCookieOptions(pathPrefix(req)),
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
   }
 
-  private clearCookies(res: Response) {
+  private clearCookies(req: Request, res: Response) {
     res.clearCookie(ACCESS_COOKIE, accessCookieOptions());
-    res.clearCookie(REFRESH_COOKIE, refreshCookieOptions());
+    res.clearCookie(REFRESH_COOKIE, refreshCookieOptions(pathPrefix(req)));
   }
 }

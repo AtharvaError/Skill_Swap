@@ -15,6 +15,7 @@ import { parse as parseCookies } from 'cookie';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_COOKIE, allowedOrigins } from '../auth/cookie.config';
 import type { JwtPayload } from '../auth/current-user.decorator';
+import { verifySocketToken } from '../auth/socket-token';
 import { JoinRoomDto } from './dto/join-room.dto';
 import { SendMessageDto } from './dto/send-message.dto';
 import { TypingDto } from './dto/typing.dto';
@@ -78,17 +79,25 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayInit {
   }
 
   private async authenticate(socket: ChatSocket) {
-    const cookieHeader = socket.handshake.headers.cookie;
-    const token = cookieHeader
-      ? parseCookies(cookieHeader)[ACCESS_COOKIE]
-      : undefined;
-    if (!token) throw new Error('missing token');
-
-    const payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
-      secret: process.env.JWT_SECRET!,
-    });
+    // A socket token from /auth/socket-token, or else the access cookie when
+    // the page and the API share a site (as in local development).
+    const auth = socket.handshake.auth as { token?: unknown } | undefined;
+    let userId: string;
+    if (typeof auth?.token === 'string') {
+      userId = await verifySocketToken(this.jwtService, auth.token);
+    } else {
+      const cookieHeader = socket.handshake.headers.cookie;
+      const token = cookieHeader
+        ? parseCookies(cookieHeader)[ACCESS_COOKIE]
+        : undefined;
+      if (!token) throw new Error('missing token');
+      const payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
+        secret: process.env.JWT_SECRET!,
+      });
+      userId = payload.sub;
+    }
     const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
+      where: { id: userId },
       select: { id: true, name: true, suspendedAt: true },
     });
     if (!user || user.suspendedAt) throw new Error('unknown user');

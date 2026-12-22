@@ -45,7 +45,10 @@ Set these environment variables in your hosting provider:
 
 | Variable | Description |
 |---|---|
-| `NEXT_PUBLIC_API_URL` | URL of the deployed API (e.g. `https://api.skillswap.app`) |
+| `NEXT_PUBLIC_API_URL` | `/api` to go through this site's proxy (recommended, see below), or the API's own URL |
+| `NEXT_PUBLIC_SOCKET_URL` | The API's own URL, for live chat (needed when `NEXT_PUBLIC_API_URL` is `/api`) |
+| `API_PROXY_TARGET` | The API's own URL; turns on the `/api` proxy |
+| `PROXY_SECRET` | A long random string, the same value as on the API. Mark it sensitive |
 | `NEXT_PUBLIC_SITE_URL` | Public URL of the web app (e.g. `https://skillswap.app`). Used for canonical links, the sitemap and share previews |
 | `NEXT_PUBLIC_GOOGLE_LOGIN` | Optional. Set to `true` once the API has its Google variables, to show "Continue with Google" on the login and signup pages |
 | `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` | Optional. Verification code from Google Search Console |
@@ -64,6 +67,7 @@ Set these environment variables in your hosting provider:
 | `FRONTEND_URL` | Web app URL that OAuth redirects return to | ✅ |
 | `NODE_ENV` | Set to `production` | ✅ |
 | `PORT` | Server port (default: `3001`) | Optional |
+| `PROXY_SECRET` | The same value as on the web app, when the web app proxies `/api` | With the proxy |
 | `COOKIE_SAMESITE` | `strict`, `lax` or `none`. Defaults to `none` in production | Optional |
 | `GOOGLE_CLIENT_ID` | Google OAuth 2.0 Client ID | Optional (calendar) |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth 2.0 Client Secret | Optional (calendar) |
@@ -80,6 +84,8 @@ node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 ### Cookies across two domains
 
 Sign-in uses httpOnly cookies set by the API. When the web app and API are on different sites (the usual Vercel + Render setup), the cookies are sent with `SameSite=None; Secure`, which requires HTTPS on both. Some browsers block such third-party cookies (Safari by default, Chrome in Incognito). To avoid that, serve both from one site, for example `skillswap.app` and `api.skillswap.app`, and set `COOKIE_SAMESITE=lax`.
+
+The free way to avoid it is the web app's built-in proxy: set `API_PROXY_TARGET`, `PROXY_SECRET`, `NEXT_PUBLIC_API_URL=/api` and `NEXT_PUBLIC_SOCKET_URL` on the web app, and the same `PROXY_SECRET` on the API. The browser then sends every request to the web app's own `/api/*`, which forwards it to the API, so the cookies are first-party. Live chat still connects to the API directly, using a one-minute token. With the proxy, Google's redirect URIs become `<web URL>/api/auth/google/callback` and `<web URL>/api/calendar/oauth2callback`.
 
 ---
 

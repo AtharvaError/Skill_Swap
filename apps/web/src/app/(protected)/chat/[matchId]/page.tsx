@@ -6,7 +6,7 @@ import { io, type Socket } from 'socket.io-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CalendarPlus, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { api, apiBaseURL } from '@/lib/api';
+import { api, socketURL } from '@/lib/api';
 import { formatTime } from '@/lib/format';
 import { useMe } from '@/lib/hooks';
 import type { ChatMessage, MatchDetail } from '@/lib/types';
@@ -60,8 +60,16 @@ export default function ChatPage({ params }: { params: Promise<{ matchId: string
   useEffect(() => {
     if (!canChat) return;
 
-    const socket = io(`${apiBaseURL}/chat`, {
+    const socket = io(`${socketURL}/chat`, {
       withCredentials: true,
+      // A fresh one-minute token on every (re)connect: the session cookie
+      // belongs to this site, so it isn't sent to the API server directly.
+      auth: (send) => {
+        api.get<{ token: string }>('/auth/socket-token').then(
+          (res) => send({ token: res.data.token }),
+          () => send({}),
+        );
+      },
       transports: ['websocket', 'polling'],
     });
     socketRef.current = socket;

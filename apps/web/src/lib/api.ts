@@ -1,6 +1,10 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios';
 
+// "/api" in production: requests go through this site's proxy route.
 export const apiBaseURL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+// Chat connects to the API server directly (the proxy can't carry WebSockets).
+export const socketURL =
+  process.env.NEXT_PUBLIC_SOCKET_URL || (apiBaseURL.startsWith('http') ? apiBaseURL : 'http://localhost:3001');
 
 export const api = axios.create({
   baseURL: apiBaseURL,

@@ -41,9 +41,10 @@ export const accessCookieOptions = (): CookieOptions => ({
   path: '/',
 });
 
-export const refreshCookieOptions = (): CookieOptions => ({
+/** `prefix` is "/api" when the browser reaches the API through the web app. */
+export const refreshCookieOptions = (prefix = ''): CookieOptions => ({
   ...baseCookieOptions(),
-  path: '/auth',
+  path: `${prefix}/auth`,
 });
 
 /** Origins allowed by CORS; ALLOWED_ORIGIN may be a comma-separated list. */
