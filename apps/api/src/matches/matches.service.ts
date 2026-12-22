@@ -188,6 +188,7 @@ export class MatchesService {
     if (userId === targetUserId) {
       throw new BadRequestException('You cannot connect with yourself');
     }
+    await this.assertEmailVerified(userId);
 
     // Blocked (either way) and suspended people are indistinguishable from
     // people who don't exist.
@@ -239,6 +240,22 @@ export class MatchesService {
     return { matchId: reopened.id, status: reopened.status };
   }
 
+  /**
+   * Chat and sessions open only through an accepted connection, so this one
+   * check keeps unconfirmed addresses from reaching other members.
+   */
+  private async assertEmailVerified(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { emailVerifiedAt: true },
+    });
+    if (!user?.emailVerifiedAt) {
+      throw new ForbiddenException(
+        'Confirm your email to connect with other members. Check your inbox for the link.',
+      );
+    }
+  }
+
   /** Only the recipient of a pending request may accept or decline it. */
   async respond(userId: string, matchId: string, accept: boolean) {
     const match = await this.getParticipantMatch(userId, matchId);
@@ -251,6 +268,7 @@ export class MatchesService {
     if (match.status !== 'PENDING') {
       throw new BadRequestException('This request has already been answered');
     }
+    if (accept) await this.assertEmailVerified(userId);
 
     const updated = await this.prisma.match.update({
       where: { id: matchId },

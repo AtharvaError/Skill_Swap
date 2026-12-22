@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, Calendar, Coins, LayoutDashboard, LogOut, MessageSquare, Shield, Trophy, Users, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { VerifyEmailBanner } from '@/components/VerifyEmailBanner';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 import type { ConnectionRequests } from '@/lib/types';
@@ -153,6 +154,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <div id="main-content" className="pb-24 md:pb-10">
+        <VerifyEmailBanner />
         {children}
       </div>
 

@@ -11,6 +11,7 @@ import {
   Req,
   Res,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import type { Request, Response } from 'express';
@@ -19,7 +20,13 @@ import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
-import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
+import {
+  ForgotPasswordDto,
+  ResetPasswordDto,
+  VerifyEmailDto,
+} from './dto/password-reset.dto';
+import { AuthGuard } from './auth.guard';
+import { UserId } from './current-user.decorator';
 import { generateToken } from './csrf.config';
 import {
   ACCESS_COOKIE,
@@ -165,6 +172,25 @@ export class AuthController {
     return {
       message:
         'If an account exists for that email, a reset link is on its way.',
+    };
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @HttpCode(200)
+  @Post('verify-email')
+  async verifyEmail(@Body() dto: VerifyEmailDto) {
+    await this.authService.verifyEmail(dto.token);
+    return { message: 'Email confirmed.' };
+  }
+
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
+  @HttpCode(200)
+  @UseGuards(AuthGuard)
+  @Post('resend-verification')
+  async resendVerification(@UserId() userId: string) {
+    await this.authService.sendVerificationEmail(userId);
+    return {
+      message: 'If your email is unconfirmed, a new link is on its way.',
     };
   }
 

@@ -31,6 +31,12 @@ model User {
   // SHA-256 of the emailed reset token; the token itself is never stored.
   passwordResetHash    String?   @unique
   passwordResetExpires DateTime?
+  // When the email address was confirmed. Unverified accounts can't send or
+  // accept connection requests. Google accounts are verified on creation.
+  emailVerifiedAt      DateTime?
+  // SHA-256 of the emailed verification token, as with password resets.
+  emailVerifyHash      String?   @unique
+  emailVerifyExpires   DateTime?
   createdAt            DateTime  @default(now())
 
   offeredSkills   OfferedSkill[]

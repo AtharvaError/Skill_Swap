@@ -25,6 +25,7 @@ export class UsersService {
         availability: true,
         credits: true,
         googleRefreshToken: true,
+        emailVerifiedAt: true,
         ratingAvg: true,
         createdAt: true,
         badges: {
@@ -40,9 +41,10 @@ export class UsersService {
 
     if (!user) throw new NotFoundException('User not found');
 
-    const { googleRefreshToken, _count, ...rest } = user;
+    const { googleRefreshToken, emailVerifiedAt, _count, ...rest } = user;
     return {
       ...rest,
+      emailVerified: Boolean(emailVerifiedAt),
       reviewCount: _count.reviewsGotten,
       hasGoogleCalendar: Boolean(googleRefreshToken),
       googleCalendarAvailable: this.calendarService.isConfigured(),

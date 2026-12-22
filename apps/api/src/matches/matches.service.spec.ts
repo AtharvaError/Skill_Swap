@@ -8,7 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 describe('MatchesService connection requests', () => {
   const prisma = {
-    user: { findFirst: jest.fn() },
+    user: { findFirst: jest.fn(), findUnique: jest.fn() },
     match: {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
@@ -23,6 +23,7 @@ describe('MatchesService connection requests', () => {
     jest.clearAllMocks();
     service = new MatchesService(prisma as unknown as PrismaService);
     prisma.user.findFirst.mockResolvedValue({ id: 'bob' });
+    prisma.user.findUnique.mockResolvedValue({ emailVerifiedAt: new Date() });
     prisma.match.update.mockImplementation(
       ({ data }: { data: { status: string } }) =>
         Promise.resolve({ id: 'm1', status: data.status }),
@@ -41,6 +42,30 @@ describe('MatchesService connection requests', () => {
       await expect(service.connect('alice', 'alice')).rejects.toBeInstanceOf(
         BadRequestException,
       );
+    });
+
+    it('needs a confirmed email to send or accept a request', async () => {
+      prisma.user.findUnique.mockResolvedValue({ emailVerifiedAt: null });
+      prisma.match.findUnique.mockResolvedValue(pendingFromBob);
+
+      await expect(service.connect('alice', 'bob')).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      await expect(service.respond('alice', 'm1', true)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(prisma.match.create).not.toHaveBeenCalled();
+      expect(prisma.match.update).not.toHaveBeenCalled();
+    });
+
+    it('still lets an unconfirmed member decline a request', async () => {
+      prisma.user.findUnique.mockResolvedValue({ emailVerifiedAt: null });
+      prisma.match.findUnique.mockResolvedValue(pendingFromBob);
+
+      await expect(service.respond('alice', 'm1', false)).resolves.toEqual({
+        matchId: 'm1',
+        status: 'REJECTED',
+      });
     });
 
     it('rejects an unknown target user', async () => {

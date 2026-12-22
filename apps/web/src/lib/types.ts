@@ -22,6 +22,7 @@ export interface Me {
   avatarUrl: string | null;
   availability: string[];
   credits: number;
+  emailVerified: boolean;
   ratingAvg: number | null;
   reviewCount: number;
   hasGoogleCalendar: boolean;

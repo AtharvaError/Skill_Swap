@@ -21,8 +21,13 @@ const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 // Don't email another link while a fresh one (under 2 minutes old) exists.
 const RESET_RESEND_AFTER_MS = 2 * 60 * 1000;
 
+const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+
 const sha256 = (value: string) =>
   createHash('sha256').update(value).digest('hex');
+
+const frontendBase = () =>
+  (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
 
 @Injectable()
 export class AuthService {
@@ -58,7 +63,80 @@ export class AuthService {
       key: 'signup',
     });
 
+    await this.sendVerificationEmail(user.id);
     return this.issueTokens(user.id, user.email);
+  }
+
+  /**
+   * Emails a link that confirms the address. Does nothing for an account
+   * that is already verified, or while a link sent under 2 minutes ago is
+   * still fresh, so the endpoint can't be used to flood an inbox.
+   */
+  async sendVerificationEmail(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        email: true,
+        name: true,
+        emailVerifiedAt: true,
+        emailVerifyExpires: true,
+      },
+    });
+    if (!user || user.emailVerifiedAt) return;
+
+    const issuedRecently =
+      user.emailVerifyExpires &&
+      user.emailVerifyExpires.getTime() - VERIFY_TOKEN_TTL_MS >
+        Date.now() - RESET_RESEND_AFTER_MS;
+    if (issuedRecently) return;
+
+    const token = randomBytes(32).toString('hex');
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        emailVerifyHash: sha256(token),
+        emailVerifyExpires: new Date(Date.now() + VERIFY_TOKEN_TTL_MS),
+      },
+    });
+
+    await this.mailService.send(
+      user.email,
+      'Confirm your SkillSwap email',
+      [
+        `Hi ${user.name},`,
+        '',
+        'Confirm your email to start connecting with other members. The link expires in 24 hours:',
+        '',
+        `${frontendBase()}/verify-email?token=${token}`,
+        '',
+        "If you didn't create a SkillSwap account, you can ignore this email.",
+      ].join('\n'),
+    );
+  }
+
+  /** Confirms the address the link was sent to. Works without signing in. */
+  async verifyEmail(token: string) {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        emailVerifyHash: sha256(token),
+        emailVerifyExpires: { gt: new Date() },
+      },
+      select: { id: true },
+    });
+    if (!user) {
+      throw new BadRequestException(
+        'This confirmation link is invalid or has expired. Sign in to get a new one.',
+      );
+    }
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        emailVerifiedAt: new Date(),
+        emailVerifyHash: null,
+        emailVerifyExpires: null,
+      },
+    });
   }
 
   async login(dto: LoginDto) {
@@ -145,6 +223,8 @@ export class AuthService {
           name: (profile.name?.trim() || email.split('@')[0]).slice(0, 100),
           googleId: profile.sub,
           avatarUrl: profile.picture ?? null,
+          // Google has already confirmed this address.
+          emailVerifiedAt: new Date(),
           // Unusable random password; "Forgot password" can set a real one.
           passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), 10),
         },
@@ -222,10 +302,6 @@ export class AuthService {
       },
     });
 
-    const base = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(
-      /\/$/,
-      '',
-    );
     await this.mailService.send(
       email,
       'Reset your SkillSwap password',
@@ -234,7 +310,7 @@ export class AuthService {
         '',
         'Use this link to choose a new password. It works once and expires in an hour:',
         '',
-        `${base}/reset-password?token=${token}`,
+        `${frontendBase()}/reset-password?token=${token}`,
         '',
         "If you didn't ask for this, you can ignore this email.",
       ].join('\n'),

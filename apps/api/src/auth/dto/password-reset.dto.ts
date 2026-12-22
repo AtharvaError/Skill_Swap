@@ -17,6 +17,12 @@ export class ForgotPasswordDto {
   email!: string;
 }
 
+export class VerifyEmailDto {
+  @IsHexadecimal()
+  @Length(64, 64)
+  token!: string;
+}
+
 export class ResetPasswordDto {
   @IsHexadecimal()
   @Length(64, 64)
