@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, Calendar, Coins, LayoutDashboard, LogOut, MessageSquare, Shield, Trophy, Users, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { HelpAssistant } from '@/components/HelpAssistant';
 import { VerifyEmailBanner } from '@/components/VerifyEmailBanner';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
@@ -158,6 +159,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {children}
       </div>
 
+      <HelpAssistant />
       <nav
         className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.06] bg-background/90 backdrop-blur-xl md:hidden"
         aria-label="Main"

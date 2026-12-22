@@ -41,6 +41,7 @@ A free peer-to-peer skill exchange: list what you can teach and what you want to
 | **Reviews and badges** | Rate your partner after each session. Badges (First Swap, Mentor, Top Rated, Verified skill) are awarded automatically. |
 | **Safety** | Report or block a member. A block works both ways: you disappear from each other's Discover, the connection ends, and upcoming sessions are cancelled with credits refunded. |
 | **Accounts** | Email and password or **Sign in with Google**. New members confirm their email before they can connect with anyone; password-reset links are single-use and expire after an hour. |
+| **Help assistant** | A help chat on every signed-in page answers questions about SkillSwap and the member's own credits, sessions and requests. It uses no AI service, so it costs nothing and only answers SkillSwap questions. |
 | **Admin panel** | For emails in `ADMIN_EMAILS`: review reports, suspend or reinstate accounts, manage the rewards catalogue and fulfil reward requests. |
 | **Profiles and leaderboard** | Public profiles with skills, availability, badges and reviews; a leaderboard ranked by completed sessions. |
 | **Search-ready public pages** | A page per skill (`/skills/python`, …), sitemap, robots rules, Open Graph previews, structured data and an `llms.txt` for AI answer engines. |
