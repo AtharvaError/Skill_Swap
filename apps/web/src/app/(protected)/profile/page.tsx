@@ -565,6 +565,106 @@ function BlockedCard() {
   );
 }
 
+function AccountDataCard({ user }: { user: Me }) {
+  const [confirming, setConfirming] = useState(false);
+  const [typedEmail, setTypedEmail] = useState('');
+
+  const download = useMutation({
+    mutationFn: async () => (await api.get<unknown>('/users/me/export')).data,
+    onSuccess: (data) => {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'skillswap-data.json';
+      link.click();
+      URL.revokeObjectURL(url);
+    },
+    onError: (error: unknown) => toast.error(getApiErrorMessage(error, 'Could not download your data')),
+  });
+
+  const remove = useMutation({
+    mutationFn: async () => {
+      await api.post('/auth/delete-account', { email: typedEmail });
+    },
+    onSuccess: () => window.location.assign('/'),
+    onError: (error: unknown) => toast.error(getApiErrorMessage(error, 'Could not delete your account')),
+  });
+
+  return (
+    <section className="glass-card rounded-3xl p-6" aria-labelledby="account-data-heading">
+      <h2 id="account-data-heading" className="text-xl font-semibold text-white">
+        Your data
+      </h2>
+      <p className="mt-1 text-sm text-slate-400">
+        Download a copy of your profile, sessions, messages and credit history, or delete your account.
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button
+          onClick={() => download.mutate()}
+          disabled={download.isPending}
+          className="h-9 bg-white/5 px-4 text-white hover:bg-white/10"
+        >
+          {download.isPending ? 'Preparing…' : 'Download my data'}
+        </Button>
+        {!confirming ? (
+          <Button
+            onClick={() => setConfirming(true)}
+            className="h-9 bg-rose-950/40 px-4 text-rose-200 hover:bg-rose-900/50"
+          >
+            Delete account
+          </Button>
+        ) : null}
+      </div>
+
+      {confirming ? (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            remove.mutate();
+          }}
+          className="mt-4 space-y-3 rounded-2xl border border-rose-500/30 bg-rose-950/30 p-4"
+          role="alertdialog"
+          aria-labelledby="delete-account-warning"
+        >
+          <p id="delete-account-warning" className="text-sm text-rose-100">
+            This deletes your profile, connections, messages, sessions and credits for good. It can&apos;t be
+            undone. Upcoming lessons you teach are cancelled and the learners get their credits back.
+          </p>
+          <label htmlFor="delete-confirm-email" className="block text-sm text-rose-100">
+            Type <span className="font-semibold break-all">{user.email}</span> to confirm
+          </label>
+          <Input
+            id="delete-confirm-email"
+            type="email"
+            autoComplete="off"
+            value={typedEmail}
+            onChange={(event) => setTypedEmail(event.target.value)}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="submit"
+              disabled={remove.isPending || typedEmail.trim().toLowerCase() !== user.email.toLowerCase()}
+              className="bg-rose-600 text-white hover:bg-rose-500"
+            >
+              {remove.isPending ? 'Deleting…' : 'Delete my account'}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setConfirming(false);
+                setTypedEmail('');
+              }}
+              className="bg-white/10 text-white hover:bg-white/20"
+            >
+              Keep my account
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </section>
+  );
+}
+
 function CalendarCard({ user }: { user: Me }) {
   const queryClient = useQueryClient();
   const disconnect = useMutation({
@@ -735,6 +835,7 @@ export default function ProfilePage() {
                 </SlideUp>
               ) : null}
               <BlockedCard />
+              <AccountDataCard user={user} />
             </div>
           </div>
         </div>

@@ -251,6 +251,55 @@ export class AuthService {
     });
   }
 
+  /**
+   * Deletes the account and everything that belongs to it (the schema
+   * cascades). The user types their email to confirm. Learners in upcoming
+   * lessons this user would have taught get their held credits back first.
+   */
+  async deleteAccount(userId: string, confirmEmail: string) {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { email: true, name: true },
+    });
+    if (confirmEmail.trim().toLowerCase() !== user.email.toLowerCase()) {
+      throw new BadRequestException(
+        'Type the email address of your account to delete it',
+      );
+    }
+
+    await this.creditsService.transaction(async (tx) => {
+      const lessons = await tx.session.findMany({
+        where: {
+          status: 'SCHEDULED',
+          teacherId: userId,
+          creditCost: { gt: 0 },
+        },
+        select: {
+          id: true,
+          topic: true,
+          creditCost: true,
+          match: { select: { userAId: true, userBId: true } },
+        },
+      });
+      for (const lesson of lessons) {
+        const learnerId =
+          lesson.match.userAId === userId
+            ? lesson.match.userBId
+            : lesson.match.userAId;
+        await this.creditsService.grant(tx, {
+          userId: learnerId,
+          amount: lesson.creditCost,
+          type: 'LESSON_REFUND',
+          description: `Refund: ${lesson.topic ?? 'lesson'} was cancelled because ${user.name} left SkillSwap`,
+          key: `session:${lesson.id}:refund`,
+          sessionId: lesson.id,
+        });
+      }
+      await tx.user.delete({ where: { id: userId } });
+    });
+    this.logger.log(`Account ${userId} deleted by its owner`);
+  }
+
   async refreshTokens(userId: string, refreshToken: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

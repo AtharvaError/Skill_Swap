@@ -66,6 +66,112 @@ export class UsersService {
     return this.getMe(userId);
   }
 
+  /**
+   * A copy of the data SkillSwap holds about this user, for download.
+   * Secrets (password and token hashes, Google tokens) are left out.
+   */
+  async exportData(userId: string) {
+    const name = { select: { name: true } };
+    const participant = {
+      match: { OR: [{ userAId: userId }, { userBId: userId }] },
+    };
+    const [account, connections, sessions] = await Promise.all([
+      this.prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          bio: true,
+          college: true,
+          avatarUrl: true,
+          availability: true,
+          credits: true,
+          ratingAvg: true,
+          emailVerifiedAt: true,
+          createdAt: true,
+          offeredSkills: {
+            select: { proficiency: true, skill: { select: { name: true } } },
+          },
+          wantedSkills: { select: { skill: { select: { name: true } } } },
+          badges: { select: { earnedAt: true, badge: name } },
+          creditHistory: {
+            orderBy: { createdAt: 'asc' },
+            select: {
+              amount: true,
+              type: true,
+              description: true,
+              createdAt: true,
+            },
+          },
+          redemptions: {
+            select: {
+              title: true,
+              cost: true,
+              status: true,
+              note: true,
+              createdAt: true,
+            },
+          },
+          reviewsGiven: {
+            select: {
+              rating: true,
+              comment: true,
+              createdAt: true,
+              reviewee: name,
+            },
+          },
+          reviewsGotten: {
+            select: {
+              rating: true,
+              comment: true,
+              createdAt: true,
+              reviewer: name,
+            },
+          },
+          messages: {
+            orderBy: { createdAt: 'asc' },
+            select: { matchId: true, content: true, createdAt: true },
+          },
+          blocksMade: { select: { createdAt: true, blocked: name } },
+          reportsMade: {
+            select: {
+              reason: true,
+              details: true,
+              status: true,
+              createdAt: true,
+              reported: name,
+            },
+          },
+        },
+      }),
+      this.prisma.match.findMany({
+        where: { OR: [{ userAId: userId }, { userBId: userId }] },
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          userA: name,
+          userB: name,
+        },
+      }),
+      this.prisma.session.findMany({
+        where: participant,
+        orderBy: { scheduledAt: 'asc' },
+        select: {
+          topic: true,
+          notes: true,
+          scheduledAt: true,
+          durationMinutes: true,
+          status: true,
+          creditCost: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+    return { exportedAt: new Date(), account, connections, sessions };
+  }
+
   /** Everything the dashboard needs in one round trip. */
   async getOverview(userId: string) {
     const involvesMe = { OR: [{ userAId: userId }, { userBId: userId }] };

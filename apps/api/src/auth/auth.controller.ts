@@ -20,6 +20,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import {
   ForgotPasswordDto,
   ResetPasswordDto,
@@ -204,6 +205,21 @@ export class AuthController {
   async resetPassword(@Body() dto: ResetPasswordDto) {
     await this.authService.resetPassword(dto.token, dto.password);
     return { message: 'Password updated. You can sign in now.' };
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  @Post('delete-account')
+  async deleteAccount(
+    @UserId() userId: string,
+    @Body() dto: DeleteAccountDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.authService.deleteAccount(userId, dto.email);
+    this.clearCookies(req, res);
+    return { message: 'Your account was deleted' };
   }
 
   @UseGuards(AuthGuard)

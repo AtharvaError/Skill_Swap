@@ -28,6 +28,12 @@ export class UsersController {
     return this.usersService.getOverview(userId);
   }
 
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Get('me/export')
+  exportData(@UserId() userId: string) {
+    return this.usersService.exportData(userId);
+  }
+
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Patch('me')
   updateProfile(@UserId() userId: string, @Body() dto: UpdateProfileDto) {
