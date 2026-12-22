@@ -124,6 +124,8 @@ model Session {
   meetingLink     String?
   googleEventId   String?
   googleHtmlLink  String?
+  // When the one-hour reminder email went out; cleared on reschedule.
+  reminderSentAt  DateTime?
   status          SessionStatus
   createdAt       DateTime      @default(now())
 

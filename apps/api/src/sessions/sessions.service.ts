@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { DailyService } from '../daily/daily.service';
 import { CalendarService } from '../calendar/calendar.service';
 import { CreditsService } from '../credits/credits.service';
+import { MailService } from '../mail/mail.service';
 import {
   FIVE_STAR_REVIEW_BONUS,
   TEACHER_CONFIRM_GRACE_MS,
@@ -55,6 +56,9 @@ const sessionSelect = {
   },
 } satisfies Prisma.SessionSelect;
 
+const frontendBase = () =>
+  (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+
 type SessionRecord = Prisma.SessionGetPayload<{ select: typeof sessionSelect }>;
 
 @Injectable()
@@ -66,6 +70,7 @@ export class SessionsService {
     private dailyService: DailyService,
     private calendarService: CalendarService,
     private creditsService: CreditsService,
+    private mail: MailService,
   ) {}
 
   /** Adds the viewer-relative fields the web app needs. */
@@ -175,49 +180,171 @@ export class SessionsService {
       return created;
     });
 
-    // Both integrations are optional and must never block scheduling.
+    const updated = await this.prisma.session.update({
+      where: { id: session.id },
+      data: await this.createMeeting(session.id, userId, {
+        topic: dto.topic,
+        notes: dto.notes,
+        start,
+        end,
+        people: [me, partner],
+      }),
+      select: sessionSelect,
+    });
+
+    return this.present(updated, userId);
+  }
+
+  /**
+   * Creates the video room and, when the creator linked Google Calendar, a
+   * calendar event. Both are optional and must never block scheduling.
+   */
+  private async createMeeting(
+    sessionId: string,
+    creatorId: string,
+    details: {
+      topic?: string | null;
+      notes?: string | null;
+      start: Date;
+      end: Date;
+      people: { name: string; email: string }[];
+    },
+  ) {
     const { googleRefreshToken } = await this.prisma.user.findUniqueOrThrow({
-      where: { id: userId },
+      where: { id: creatorId },
       select: { googleRefreshToken: true },
     });
+    const names = details.people.map((p) => p.name).join(' and ');
 
     const [calendarEvent, dailyRoomUrl] = await Promise.all([
       googleRefreshToken
         ? this.calendarService.createEvent(googleRefreshToken, {
-            summary: dto.topic
-              ? `SkillSwap: ${dto.topic}`
+            summary: details.topic
+              ? `SkillSwap: ${details.topic}`
               : 'SkillSwap session',
             description:
-              `SkillSwap session between ${me.name} and ${partner.name}.` +
-              (dto.notes ? `\n\n${dto.notes}` : ''),
-            start,
-            end,
-            attendees: [
-              { email: me.email, displayName: me.name },
-              { email: partner.email, displayName: partner.name },
-            ],
-            requestId: `skillswap-${session.id}`,
+              `SkillSwap session between ${names}.` +
+              (details.notes ? `\n\n${details.notes}` : ''),
+            start: details.start,
+            end: details.end,
+            attendees: details.people.map((p) => ({
+              email: p.email,
+              displayName: p.name,
+            })),
+            requestId: `skillswap-${sessionId}-${details.start.getTime()}`,
           })
         : null,
-      this.dailyService.createRoom(session.id, end),
+      this.dailyService.createRoom(sessionId, details.end),
     ]);
 
     // Prefer the embeddable Daily room, then Google Meet. With neither
     // configured, fall back to a free Jitsi room so every session has a link.
-    const meetingLink =
-      dailyRoomUrl ??
-      calendarEvent?.meetLink ??
-      `https://meet.jit.si/SkillSwap-${session.id}`;
+    return {
+      meetingLink:
+        dailyRoomUrl ??
+        calendarEvent?.meetLink ??
+        `https://meet.jit.si/SkillSwap-${sessionId}`,
+      googleEventId: calendarEvent?.eventId ?? null,
+      googleHtmlLink: calendarEvent?.htmlLink ?? null,
+    };
+  }
 
-    const updated = await this.prisma.session.update({
-      where: { id: session.id },
-      data: {
-        meetingLink,
-        googleEventId: calendarEvent?.eventId,
-        googleHtmlLink: calendarEvent?.htmlLink,
+  /** Removes a session's video room and calendar event, best effort. */
+  private async removeMeeting(sessionId: string) {
+    const { googleEventId, createdById } =
+      await this.prisma.session.findUniqueOrThrow({
+        where: { id: sessionId },
+        select: { googleEventId: true, createdById: true },
+      });
+    await this.dailyService.deleteRoom(sessionId);
+    if (!googleEventId || !createdById) return;
+    const owner = await this.prisma.user.findUnique({
+      where: { id: createdById },
+      select: { googleRefreshToken: true },
+    });
+    if (owner?.googleRefreshToken) {
+      await this.calendarService.deleteEvent(
+        owner.googleRefreshToken,
+        googleEventId,
+      );
+    }
+  }
+
+  /**
+   * Moves a session that hasn't started to a new time. Either person can do
+   * it and the other gets an email. Credits held for a lesson stay held.
+   */
+  async rescheduleSession(userId: string, sessionId: string, when: string) {
+    const session = await this.getParticipantSession(userId, sessionId);
+    if (session.status !== 'SCHEDULED') {
+      throw new BadRequestException(
+        `A ${session.status.toLowerCase()} session cannot be moved`,
+      );
+    }
+    if (session.scheduledAt.getTime() <= Date.now()) {
+      throw new BadRequestException(
+        'A session that has started cannot be moved',
+      );
+    }
+    const start = new Date(when);
+    if (Number.isNaN(start.getTime()) || start.getTime() <= Date.now()) {
+      throw new BadRequestException('Pick a time in the future');
+    }
+    const end = new Date(start.getTime() + session.durationMinutes * 60000);
+
+    const { count } = await this.prisma.session.updateMany({
+      where: { id: sessionId, status: 'SCHEDULED' },
+      data: { scheduledAt: start, reminderSentAt: null },
+    });
+    if (count !== 1) {
+      throw new ConflictException('This session changed. Refresh the page.');
+    }
+
+    const { createdById, match } = await this.prisma.session.findUniqueOrThrow({
+      where: { id: sessionId },
+      select: {
+        createdById: true,
+        match: {
+          select: {
+            userA: { select: { id: true, name: true, email: true } },
+            userB: { select: { id: true, name: true, email: true } },
+          },
+        },
       },
+    });
+    const me = match.userA.id === userId ? match.userA : match.userB;
+    const partner = match.userA.id === userId ? match.userB : match.userA;
+
+    // The video room expires at the old end time and the calendar event shows
+    // the old time, so both are replaced. A failure only costs the extras.
+    let meeting = {};
+    try {
+      await this.removeMeeting(sessionId);
+      meeting = await this.createMeeting(sessionId, createdById ?? userId, {
+        topic: session.topic,
+        notes: session.notes,
+        start,
+        end,
+        people: [me, partner],
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Moved session ${sessionId} without a new meeting: ${(error as Error).message}`,
+      );
+    }
+    const updated = await this.prisma.session.update({
+      where: { id: sessionId },
+      data: meeting,
       select: sessionSelect,
     });
+
+    const title = session.topic ?? 'your SkillSwap session';
+    void this.mail.send(
+      partner.email,
+      `${me.name} moved ${title}`,
+      `Hi ${partner.name},\n\n${me.name} moved ${title} to ${start.toUTCString().replace('GMT', 'UTC')}.\n\n` +
+        `See the new time in your time zone, or change it again:\n${frontendBase()}/sessions/${sessionId}`,
+    );
 
     return this.present(updated, userId);
   }
@@ -327,12 +454,6 @@ export class SessionsService {
       );
     }
 
-    const { googleEventId, createdById } =
-      await this.prisma.session.findUniqueOrThrow({
-        where: { id: sessionId },
-        select: { googleEventId: true, createdById: true },
-      });
-
     const updated = await this.creditsService.transaction(async (tx) => {
       const { count } = await tx.session.updateMany({
         where: { id: sessionId, status: 'SCHEDULED' },
@@ -357,19 +478,7 @@ export class SessionsService {
     });
 
     // Best-effort cleanup of the external resources.
-    void this.dailyService.deleteRoom(sessionId);
-    if (googleEventId && createdById) {
-      const owner = await this.prisma.user.findUnique({
-        where: { id: createdById },
-        select: { googleRefreshToken: true },
-      });
-      if (owner?.googleRefreshToken) {
-        void this.calendarService.deleteEvent(
-          owner.googleRefreshToken,
-          googleEventId,
-        );
-      }
-    }
+    void this.removeMeeting(sessionId).catch(() => undefined);
 
     return this.present(updated, userId);
   }

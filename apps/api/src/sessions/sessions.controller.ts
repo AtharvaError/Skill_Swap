@@ -14,6 +14,7 @@ import { UserId } from '../auth/current-user.decorator';
 import { SessionsService } from './sessions.service';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { CreateReviewDto } from './dto/create-review.dto';
+import { RescheduleSessionDto } from './dto/reschedule-session.dto';
 
 @Controller('sessions')
 @UseGuards(AuthGuard)
@@ -55,6 +56,21 @@ export class SessionsController {
     @Param('id', ParseUUIDPipe) sessionId: string,
   ) {
     return this.sessionsService.cancelSession(userId, sessionId);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @HttpCode(200)
+  @Post(':id/reschedule')
+  rescheduleSession(
+    @UserId() userId: string,
+    @Param('id', ParseUUIDPipe) sessionId: string,
+    @Body() dto: RescheduleSessionDto,
+  ) {
+    return this.sessionsService.rescheduleSession(
+      userId,
+      sessionId,
+      dto.scheduledAt,
+    );
   }
 
   @Throttle({ default: { limit: 10, ttl: 60000 } })

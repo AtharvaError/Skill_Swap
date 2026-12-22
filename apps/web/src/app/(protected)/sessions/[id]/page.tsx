@@ -25,6 +25,13 @@ const TEACHER_CONFIRM_GRACE_MS = 24 * 60 * 60 * 1000;
 
 const credits = (count: number) => `${count} credit${count === 1 ? '' : 's'}`;
 
+/** A time as a datetime-local input value, in the viewer's own time zone. */
+function toLocalInput(ms: number) {
+  const date = new Date(ms);
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 16);
+}
+
 function formatCountdown(ms: number) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   const days = Math.floor(totalSeconds / 86400);
@@ -44,6 +51,8 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
   const [showCall, setShowCall] = useState(false);
   const callFrameRef = useRef<ReturnType<typeof DailyIframe.createFrame> | null>(null);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  // The new start time being picked, as a datetime-local value; null when closed.
+  const [movingTo, setMovingTo] = useState<string | null>(null);
 
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [hoverRating, setHoverRating] = useState(0);
@@ -86,6 +95,24 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
     },
     onError: (error: unknown) => {
       toast.error(getApiErrorMessage(error, 'Could not cancel the session'));
+    },
+  });
+
+  const rescheduleMutation = useMutation({
+    mutationFn: async (when: string) =>
+      (
+        await api.post<Session>(`/sessions/${sessionId}/reschedule`, {
+          scheduledAt: new Date(when).toISOString(),
+        })
+      ).data,
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['session', sessionId], updated);
+      refresh();
+      setMovingTo(null);
+      toast.success('Session moved');
+    },
+    onError: (error: unknown) => {
+      toast.error(getApiErrorMessage(error, 'Could not move the session'));
     },
   });
 
@@ -363,13 +390,63 @@ export default function SessionDetailPage({ params }: { params: Promise<{ id: st
                         </Button>
                       </div>
                     </div>
-                  ) : (
-                    <Button
-                      onClick={() => setConfirmingCancel(true)}
-                      className="h-11 w-full rounded-2xl bg-white/5 text-slate-200 hover:bg-white/10"
+                  ) : movingTo !== null ? (
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        rescheduleMutation.mutate(movingTo);
+                      }}
+                      className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4"
                     >
-                      {hasStarted && isTeacher ? `Cancel and refund ${partnerFirstName}` : 'Cancel session'}
-                    </Button>
+                      <label htmlFor="new-start" className="block text-sm font-medium text-slate-200">
+                        New start time
+                      </label>
+                      <input
+                        id="new-start"
+                        type="datetime-local"
+                        required
+                        value={movingTo}
+                        min={toLocalInput(now)}
+                        onChange={(event) => setMovingTo(event.target.value)}
+                        className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white [color-scheme:dark]"
+                      />
+                      <p className="text-xs text-slate-400">
+                        {partnerFirstName} gets an email with the new time.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="submit"
+                          disabled={rescheduleMutation.isPending}
+                          className="bg-purple-700 text-white hover:bg-purple-600"
+                        >
+                          {rescheduleMutation.isPending ? 'Moving…' : 'Move session'}
+                        </Button>
+                        <Button
+                          type="button"
+                          onClick={() => setMovingTo(null)}
+                          className="bg-white/10 text-white hover:bg-white/20"
+                        >
+                          Keep the time
+                        </Button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      {!hasStarted ? (
+                        <Button
+                          onClick={() => setMovingTo(toLocalInput(start))}
+                          className="h-11 flex-1 rounded-2xl bg-white/5 text-slate-200 hover:bg-white/10"
+                        >
+                          Move to another time
+                        </Button>
+                      ) : null}
+                      <Button
+                        onClick={() => setConfirmingCancel(true)}
+                        className="h-11 flex-1 rounded-2xl bg-white/5 text-slate-200 hover:bg-white/10"
+                      >
+                        {hasStarted && isTeacher ? `Cancel and refund ${partnerFirstName}` : 'Cancel session'}
+                      </Button>
+                    </div>
                   )}
                 </div>
               ) : session.status === 'COMPLETED' && !session.hasReviewed ? (
