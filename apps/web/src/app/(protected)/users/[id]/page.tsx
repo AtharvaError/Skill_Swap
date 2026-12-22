@@ -2,9 +2,11 @@
 
 import { use } from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
-import { Award, Calendar } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Award, Calendar, ThumbsUp } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { api } from '@/lib/api';
+import { getApiErrorMessage } from '@/lib/errors';
 import { AVAILABILITY_DAYS, AVAILABILITY_PERIODS, slotKey } from '@/lib/availability';
 import type { PublicProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -20,6 +22,16 @@ export default function UserProfilePage({ params }: { params: Promise<{ id: stri
     queryKey: ['user', id],
     queryFn: async () => (await api.get<PublicProfile>(`/users/${id}`)).data,
     retry: false,
+  });
+
+  const queryClient = useQueryClient();
+  const endorse = useMutation({
+    mutationFn: async (skill: { skillId: string; endorsedByMe: boolean }) => {
+      const path = `/users/${id}/endorsements/${skill.skillId}`;
+      await (skill.endorsedByMe ? api.delete(path) : api.post(path));
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['user', id] }),
+    onError: (error: unknown) => toast.error(getApiErrorMessage(error, 'Could not save the endorsement')),
   });
 
   if (isLoading) {
@@ -121,12 +133,43 @@ export default function UserProfilePage({ params }: { params: Promise<{ id: stri
                       <span className="rounded-full bg-white/10 px-2 py-0.5 text-[0.7rem] uppercase tracking-[0.12em] text-purple-100">
                         {skill.proficiency.toLowerCase()}
                       </span>
+                      {profile.canEndorse ? (
+                        <button
+                          type="button"
+                          onClick={() => endorse.mutate(skill)}
+                          disabled={endorse.isPending}
+                          aria-pressed={skill.endorsedByMe}
+                          aria-label={`${skill.endorsedByMe ? 'Remove your endorsement for' : 'Endorse'} ${firstName} for ${skill.name}. ${skill.endorsements} endorsement${skill.endorsements === 1 ? '' : 's'}`}
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs transition',
+                            skill.endorsedByMe
+                              ? 'bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+                              : 'bg-white/10 text-slate-200 hover:bg-white/20',
+                          )}
+                        >
+                          <ThumbsUp className="h-3 w-3" aria-hidden="true" />
+                          {skill.endorsements}
+                        </button>
+                      ) : skill.endorsements > 0 ? (
+                        <span
+                          className="inline-flex items-center gap-1 text-xs text-slate-300"
+                          aria-label={`${skill.endorsements} endorsement${skill.endorsements === 1 ? '' : 's'}`}
+                        >
+                          <ThumbsUp className="h-3 w-3" aria-hidden="true" />
+                          {skill.endorsements}
+                        </span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
               ) : (
                 <p className="mt-3 text-sm text-slate-400">Nothing listed yet.</p>
               )}
+              {profile.canEndorse && profile.offeredSkills.length > 0 ? (
+                <p className="mt-3 text-xs text-slate-500">
+                  You had a session with {firstName}. Tap the thumb on a skill they&apos;re good at to endorse it.
+                </p>
+              ) : null}
             </section>
 
             <section className="glass-card rounded-3xl p-6" aria-labelledby="wants-heading">

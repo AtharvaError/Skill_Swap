@@ -1,10 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -43,6 +46,27 @@ export class UsersController {
   @Patch('me')
   updateProfile(@UserId() userId: string, @Body() dto: UpdateProfileDto) {
     return this.usersService.updateProfile(userId, dto);
+  }
+
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @HttpCode(204)
+  @Post(':id/endorsements/:skillId')
+  async endorse(
+    @UserId() viewerId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('skillId', ParseUUIDPipe) skillId: string,
+  ) {
+    await this.usersService.endorse(viewerId, id, skillId);
+  }
+
+  @HttpCode(204)
+  @Delete(':id/endorsements/:skillId')
+  async unendorse(
+    @UserId() viewerId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('skillId', ParseUUIDPipe) skillId: string,
+  ) {
+    await this.usersService.unendorse(viewerId, id, skillId);
   }
 
   @Get(':id')

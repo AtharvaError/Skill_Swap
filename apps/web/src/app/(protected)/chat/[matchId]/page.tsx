@@ -12,6 +12,7 @@ import { useMe } from '@/lib/hooks';
 import type { ChatMessage, MatchDetail } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Avatar } from '@/components/Avatar';
+import { MessageText } from '@/components/MessageText';
 import { PageTransition } from '@/components/PageTransition';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -56,6 +57,8 @@ export default function ChatPage({ params }: { params: Promise<{ matchId: string
     const seen = new Set(history.map((message) => message.id));
     return [...history, ...liveMessages.filter((message) => !seen.has(message.id))];
   }, [historyQuery.data, liveMessages]);
+  // Links from the other person stay hidden until you have replied.
+  const firstReplyAt = messages.find((message) => message.senderId === me?.id)?.createdAt;
 
   useEffect(() => {
     if (!canChat) return;
@@ -313,7 +316,11 @@ export default function ChatPage({ params }: { params: Promise<{ matchId: string
                           )}
                         >
                           <span className="sr-only">{mine ? 'You' : message.senderName}: </span>
-                          <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
+                          <MessageText
+                            content={message.content}
+                            mine={mine}
+                            held={!mine && (firstReplyAt === undefined || message.createdAt < firstReplyAt)}
+                          />
                           <p className={cn('mt-1 text-[11px]', mine ? 'text-purple-200/80' : 'text-slate-500')}>
                             {formatTime(message.createdAt)}
                           </p>

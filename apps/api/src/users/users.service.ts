@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CalendarService } from '../calendar/calendar.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -513,25 +518,31 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
-    const [completedSessions, match] = await Promise.all([
-      this.prisma.session.count({
-        where: {
-          status: 'COMPLETED',
-          match: { OR: [{ userAId: userId }, { userBId: userId }] },
-        },
-      }),
-      viewerId === userId
-        ? null
-        : this.prisma.match.findFirst({
-            where: {
-              OR: [
-                { userAId: viewerId, userBId: userId },
-                { userAId: userId, userBId: viewerId },
-              ],
-            },
-            select: { id: true, status: true, userAId: true },
-          }),
-    ]);
+    const [completedSessions, match, endorsements, canEndorse] =
+      await Promise.all([
+        this.prisma.session.count({
+          where: {
+            status: 'COMPLETED',
+            match: { OR: [{ userAId: userId }, { userBId: userId }] },
+          },
+        }),
+        viewerId === userId
+          ? null
+          : this.prisma.match.findFirst({
+              where: {
+                OR: [
+                  { userAId: viewerId, userBId: userId },
+                  { userAId: userId, userBId: viewerId },
+                ],
+              },
+              select: { id: true, status: true, userAId: true },
+            }),
+        this.prisma.endorsement.findMany({
+          where: { endorseeId: userId },
+          select: { skillId: true, endorserId: true },
+        }),
+        isMe ? false : this.haveCompletedSession(viewerId, userId),
+      ]);
 
     return {
       ...rest,
@@ -539,11 +550,18 @@ export class UsersService {
       blockedByMe: blocks.some((b) => b.blockerId === viewerId),
       reviewCount: _count.reviewsGotten,
       completedSessions,
+      // Only people who completed a session with this user can endorse them.
+      canEndorse,
       offeredSkills: offeredSkills.map((item) => ({
         skillId: item.skill.id,
         name: item.skill.name,
         category: item.skill.category,
         proficiency: item.proficiency,
+        endorsements: endorsements.filter((e) => e.skillId === item.skill.id)
+          .length,
+        endorsedByMe: endorsements.some(
+          (e) => e.skillId === item.skill.id && e.endorserId === viewerId,
+        ),
       })),
       wantedSkills: wantedSkills.map((item) => ({
         skillId: item.skill.id,
@@ -563,6 +581,54 @@ export class UsersService {
             }
           : null,
     };
+  }
+
+  private async haveCompletedSession(a: string, b: string) {
+    const count = await this.prisma.session.count({
+      where: {
+        status: 'COMPLETED',
+        match: {
+          OR: [
+            { userAId: a, userBId: b },
+            { userAId: b, userBId: a },
+          ],
+        },
+      },
+    });
+    return count > 0;
+  }
+
+  /** Endorses one of the skills another member offers. Idempotent. */
+  async endorse(viewerId: string, userId: string, skillId: string) {
+    if (viewerId === userId) {
+      throw new BadRequestException("You can't endorse yourself");
+    }
+    if (!(await this.haveCompletedSession(viewerId, userId))) {
+      throw new ForbiddenException(
+        'You can endorse someone after you complete a session together',
+      );
+    }
+    const offers = await this.prisma.offeredSkill.count({
+      where: { userId, skillId },
+    });
+    if (!offers) throw new NotFoundException('They don’t offer that skill');
+    await this.prisma.endorsement.upsert({
+      where: {
+        endorserId_endorseeId_skillId: {
+          endorserId: viewerId,
+          endorseeId: userId,
+          skillId,
+        },
+      },
+      update: {},
+      create: { endorserId: viewerId, endorseeId: userId, skillId },
+    });
+  }
+
+  async unendorse(viewerId: string, userId: string, skillId: string) {
+    await this.prisma.endorsement.deleteMany({
+      where: { endorserId: viewerId, endorseeId: userId, skillId },
+    });
   }
 
   async getLeaderboard() {

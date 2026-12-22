@@ -55,6 +55,23 @@ model User {
   reportsReceived Report[]            @relation("Reported")
   problemReports  ProblemReport[]
   skillPosts      SkillPost[]
+  endorsementsGiven    Endorsement[] @relation("Endorser")
+  endorsementsReceived Endorsement[] @relation("Endorsee")
+}
+
+// "Good at <skill>", from someone who completed a session with the endorsee.
+model Endorsement {
+  endorserId String
+  endorseeId String
+  skillId    String
+  createdAt  DateTime @default(now())
+
+  endorser User  @relation("Endorser", fields: [endorserId], references: [id], onDelete: Cascade)
+  endorsee User  @relation("Endorsee", fields: [endorseeId], references: [id], onDelete: Cascade)
+  skill    Skill @relation(fields: [skillId], references: [id])
+
+  @@id([endorserId, endorseeId, skillId])
+  @@index([endorseeId, skillId])
 }
 
 // "I want to learn X" posts on the Discover page's Wanted tab.
@@ -97,6 +114,7 @@ model Skill {
   offeredBy OfferedSkill[]
   wantedBy  WantedSkill[]
   posts     SkillPost[]
+  endorsements Endorsement[]
 }
 
 model OfferedSkill {

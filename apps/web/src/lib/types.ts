@@ -177,7 +177,8 @@ export interface PublicProfile extends UserSummary {
   blockedByMe: boolean;
   reviewCount: number;
   completedSessions: number;
-  offeredSkills: OfferedSkill[];
+  canEndorse: boolean;
+  offeredSkills: Array<OfferedSkill & { endorsements: number; endorsedByMe: boolean }>;
   wantedSkills: WantedSkill[];
   badges: UserBadge[];
   reviews: Array<{
